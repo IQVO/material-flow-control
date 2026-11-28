@@ -1,0 +1,43 @@
+# material-flow-control 0.1.1 (v0.1.1, bc26b63) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/application/v1
+application:
+  id: material-flow-control
+  name: Material Flow Control
+  kind: bounded-context
+  version: 0.1.1
+  description: material-flow-control - the WCS material flow controller (transport orders through handoff
+    points, container tracking, station sequencing, clarification, subsystem capacity), with read-only
+    MCP and A2A
+  repository: https://github.com/IQVO/material-flow-control
+  owners:
+  - claudioed
+  lifecycle: production
+subdomain:
+  id: wes
+  name: WES
+  summary: 'Warehouse Execution System: planning, releasing and executing work on the floor.'
+boundedContext:
+  id: material-flow-control
+  name: Material Flow Control
+  classification: Supporting
+  tier: WES, WCS material flow controller
+  purpose: 'The material flow controller of the WCS tier and the one door from the WES to the automation:
+    it accepts or rejects a transport request at once, splits an accepted request into legs through handoff
+    points (an AS/RS retrieve or store, an AMR move), starts each leg only after the previous handoff
+    was confirmed, keeps the one physical position of every container inside the automation, sequences
+    arrivals at each goods-to-person station under its buffer limit, sends unknown or mismatched containers
+    to clarification, and aggregates subsystem capacity. Every accepted request ends in exactly one of
+    TransportCompleted or TransportFailed.'
+  publishes:
+  - warehouse.material-flow-control.analytics
+  - warehouse.material-flow-control.events
+tags:
+- transport-request
+- transportorder
+- container-track
+- subsystemcapacity
+- station
+- subsystem
+- probe
+assets: system-assets.yaml
+interactions: interactions.yaml

@@ -1,0 +1,583 @@
+# Interactions of material-flow-control (STANDARD.md Part B): every call this
+# context MAKES (technology + operation + business) and every event it
+# consumes (subscriptions).
+#
+# Outbound rest: the dispatcher (Service.DispatchDue, cmd/api dispatch loop) calls
+# asrs-control and amr-fleet-control REST (relationship 5 and 4, ADR 0005), one
+# interaction per distinct producer operation. No outbound mcp / a2a: cmd/mcp and
+# cmd/a2a are read-only (authority L1) and offer no write tool or skill, so no
+# event.publish interaction has an mcp / a2a trigger.
+# Use cases: internal/application/usecases declares ONE application service
+# (type Service, plus the read-only type Reader); every use case is a method of
+# Service, so `Service` is the only valid useCase name and the entry point is
+# named in the triggers.
+apiVersion: warehouse/interactions/v1
+application: ../application.yaml
+
+interactions:
+  - id: service-publish-transport-rejected
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishTransportRejected
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.transportrequest.TransportRejected }
+    business:
+      capability: flow.transport-order
+      process: transport-request-intake
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: requestTransport, actor: agent:fulfillment-execution }
+      purpose: "Tell the WES a transport request was refused at once (UNKNOWN_CONTAINER, CONTAINER_BUSY, DESTINATION_UNREACHABLE, SUBSYSTEM_UNAVAILABLE); the same id stays rejected."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-transport-accepted
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishTransportAccepted
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.transportorder.TransportAccepted }
+    business:
+      capability: flow.transport-order
+      process: transport-request-intake
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: requestTransport, actor: agent:fulfillment-execution }
+      purpose: "Tell the WES a request became a transport order that will end in exactly one TransportCompleted or TransportFailed."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-container-arrived-at-station
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishContainerArrivedAtStation
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.transportorder.ContainerArrivedAtStation }
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.asrs-control.storagejob.ContainerStored, actor: system }
+        - { kind: event, ref: com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.mission.LegCompleted, actor: system }
+      purpose: "Tell the WES a container bound for a goods-to-person station was admitted under the buffer limit, so the pick can start."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-transport-completed
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishTransportCompleted
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.transportorder.TransportCompleted }
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.asrs-control.storagejob.ContainerStored, actor: system }
+        - { kind: event, ref: com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.mission.LegCompleted, actor: system }
+      purpose: "Tell the WES the container reached its destination and the transport order ended successfully."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-transport-failed
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishTransportFailed
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.transportorder.TransportFailed }
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: cancelTransport, actor: agent:fulfillment-execution }
+        - { kind: event, ref: com.warehouse.wes.asrs-control.storagejob.StorageJobFailed, actor: system }
+        - { kind: event, ref: com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.mission.LegFailed, actor: system }
+        - { kind: schedule, ref: Tick, actor: system }
+        - { kind: schedule, ref: DispatchDue, actor: system }
+      purpose: "Tell the WES the transport order ended without reaching its destination, with a reason (CLARIFICATION, SUBSYSTEM_FAULT, CANCELLED, TIMEOUT)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-container-sent-to-clarification
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishContainerSentToClarification
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification }
+    business:
+      capability: flow.container-tracking
+      process: container-clarification
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort, actor: system }
+        - { kind: event, ref: com.warehouse.wes.asrs-control.storagejob.StorageJobFailed, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.mission.LegFailed, actor: system }
+        - { kind: schedule, ref: Tick, actor: system }
+      purpose: "Tell the WES a container is held at clarification and will not be dispatched until resolved."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-subsystem-capacity-changed
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishSubsystemCapacityChanged
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.subsystemcapacity.SubsystemCapacityChanged }
+    business:
+      capability: flow.subsystem-capacity
+      process: subsystem-capacity-view
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: requestTransport, actor: agent:fulfillment-execution }
+        - { kind: api, via: rest, ref: cancelTransport, actor: agent:fulfillment-execution }
+        - { kind: event, ref: com.warehouse.wes.asrs-control.asrs.AsrsCapacityChanged, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.fleet.FleetCapacityChanged, actor: system }
+        - { kind: event, ref: com.warehouse.wes.asrs-control.storagejob.ContainerStored, actor: system }
+        - { kind: event, ref: com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort, actor: system }
+        - { kind: event, ref: com.warehouse.wes.asrs-control.storagejob.StorageJobFailed, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.mission.ContainerPickedUp, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.mission.LegCompleted, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.mission.LegFailed, actor: system }
+        - { kind: schedule, ref: Tick, actor: system }
+        - { kind: schedule, ref: DispatchDue, actor: system }
+      purpose: "Publish the changed capacity snapshot of the AMR fleet, an AS/RS or a station so the WES can plan against it (on change only)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: dispatch-due-call-asrs-create-storage-job
+    technology: rest
+    operation:
+      asset: asrs-control/openapi
+      id: createStorageJob
+      effect: write
+      rest: { method: POST, path: "/asrs/{asrsId}/storage-jobs" }
+    business:
+      capability: flow.subsystem-dispatch
+      process: leg-dispatch
+      useCase: Service
+      triggers:
+        - { kind: schedule, ref: DispatchDue, actor: system }
+      purpose: "Ask asrs-control to store or retrieve a container for a RETRIEVE or STORE leg (REQUEST_LEG command)."
+      criticality: degradable
+      onFailure: "command retried with backoff until LEG_REQUEST_DEADLINE_SECONDS, then the transport fails SUBSYSTEM_FAULT"
+  - id: dispatch-due-call-asrs-cancel-storage-job
+    technology: rest
+    operation:
+      asset: asrs-control/openapi
+      id: cancelStorageJob
+      effect: write
+      rest: { method: POST, path: "/asrs/{asrsId}/storage-jobs/{storageJobId}/cancellation" }
+    business:
+      capability: flow.subsystem-dispatch
+      process: leg-dispatch
+      useCase: Service
+      triggers:
+        - { kind: schedule, ref: DispatchDue, actor: system }
+      purpose: "Ask asrs-control to cancel the storage job of a leg when its transport is cancelled (CANCEL_LEG command)."
+      criticality: degradable
+      onFailure: "cancellation retried, then given up: the transport keeps its current outcome"
+  - id: dispatch-due-call-asrs-confirm-port-pickup
+    technology: rest
+    operation:
+      asset: asrs-control/openapi
+      id: confirmPortPickup
+      effect: write
+      rest: { method: POST, path: "/asrs/{asrsId}/ports/{portId}/pickups" }
+    business:
+      capability: flow.subsystem-dispatch
+      process: leg-dispatch
+      useCase: Service
+      triggers:
+        - { kind: schedule, ref: DispatchDue, actor: system }
+      purpose: "Confirm to asrs-control that a robot took the container from an AS/RS output port (CONFIRM_PICKUP command), freeing the port."
+      criticality: degradable
+      onFailure: "confirmation retried until expiry, then logged: the AS/RS port may stay blocked"
+  - id: dispatch-due-call-asrs-get-recommended-input-port
+    technology: rest
+    operation:
+      asset: asrs-control/openapi
+      id: getAsrs
+      effect: read
+      rest: { method: GET, path: "/asrs/{asrsId}" }
+    business:
+      capability: flow.subsystem-dispatch
+      process: leg-dispatch
+      useCase: Service
+      triggers:
+        - { kind: schedule, ref: DispatchDue, actor: system }
+      purpose: "Read the recommended input port of an AS/RS before the AMR leg that delivers a container into it."
+      criticality: degradable
+      onFailure: "falls back to the layout's first input port"
+  - id: dispatch-due-call-amr-request-leg
+    technology: rest
+    operation:
+      asset: amr-fleet-control/openapi
+      id: requestLeg
+      effect: write
+      rest: { method: POST, path: "/fleets/{fleetId}/legs" }
+    business:
+      capability: flow.subsystem-dispatch
+      process: leg-dispatch
+      useCase: Service
+      triggers:
+        - { kind: schedule, ref: DispatchDue, actor: system }
+      purpose: "Ask amr-fleet-control to move a container between two handoff points for a MOVE leg (REQUEST_LEG command)."
+      criticality: degradable
+      onFailure: "command retried with backoff until LEG_REQUEST_DEADLINE_SECONDS, then the transport fails SUBSYSTEM_FAULT"
+  - id: dispatch-due-call-amr-cancel-leg
+    technology: rest
+    operation:
+      asset: amr-fleet-control/openapi
+      id: cancelLeg
+      effect: write
+      rest: { method: POST, path: "/fleets/{fleetId}/legs/{legId}/cancellation" }
+    business:
+      capability: flow.subsystem-dispatch
+      process: leg-dispatch
+      useCase: Service
+      triggers:
+        - { kind: schedule, ref: DispatchDue, actor: system }
+      purpose: "Ask amr-fleet-control to cancel the leg of a cancelled or timed-out transport (CANCEL_LEG command)."
+      criticality: degradable
+      onFailure: "cancellation retried, then given up: the transport keeps its current outcome"
+
+  # Analytics copies: warehouse.material-flow-control.analytics carries the same 7 types (events/sink.go, TopicAnalytics),
+  # but apis/asyncapi.yaml v0.1.1 declares NO operation on that channel (spec gap), so `id` is null.
+  - id: service-publish-transport-rejected-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event:
+        channel: warehouse.material-flow-control.analytics
+        type: com.warehouse.wes.material-flow-control.transportrequest.TransportRejected
+    business:
+      capability: flow.transport-order
+      process: transport-request-intake
+      useCase: Service
+      triggers:
+      - kind: api
+        via: rest
+        ref: requestTransport
+        actor: agent:fulfillment-execution
+      purpose: Analytics copy of TransportRejected for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-transport-accepted-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event:
+        channel: warehouse.material-flow-control.analytics
+        type: com.warehouse.wes.material-flow-control.transportorder.TransportAccepted
+    business:
+      capability: flow.transport-order
+      process: transport-request-intake
+      useCase: Service
+      triggers:
+      - kind: api
+        via: rest
+        ref: requestTransport
+        actor: agent:fulfillment-execution
+      purpose: Analytics copy of TransportAccepted for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-container-arrived-at-station-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event:
+        channel: warehouse.material-flow-control.analytics
+        type: com.warehouse.wes.material-flow-control.transportorder.ContainerArrivedAtStation
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCase: Service
+      triggers:
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.storagejob.ContainerStored
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.amr-fleet-control.mission.LegCompleted
+        actor: system
+      purpose: Analytics copy of ContainerArrivedAtStation for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-transport-completed-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event:
+        channel: warehouse.material-flow-control.analytics
+        type: com.warehouse.wes.material-flow-control.transportorder.TransportCompleted
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCase: Service
+      triggers:
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.storagejob.ContainerStored
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.amr-fleet-control.mission.LegCompleted
+        actor: system
+      purpose: Analytics copy of TransportCompleted for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-transport-failed-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event:
+        channel: warehouse.material-flow-control.analytics
+        type: com.warehouse.wes.material-flow-control.transportorder.TransportFailed
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCase: Service
+      triggers:
+      - kind: api
+        via: rest
+        ref: cancelTransport
+        actor: agent:fulfillment-execution
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.storagejob.StorageJobFailed
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.amr-fleet-control.mission.LegFailed
+        actor: system
+      - kind: schedule
+        ref: Tick
+        actor: system
+      - kind: schedule
+        ref: DispatchDue
+        actor: system
+      purpose: Analytics copy of TransportFailed for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-container-sent-to-clarification-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event:
+        channel: warehouse.material-flow-control.analytics
+        type: com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification
+    business:
+      capability: flow.container-tracking
+      process: container-clarification
+      useCase: Service
+      triggers:
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.storagejob.StorageJobFailed
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.amr-fleet-control.mission.LegFailed
+        actor: system
+      - kind: schedule
+        ref: Tick
+        actor: system
+      purpose: Analytics copy of ContainerSentToClarification for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-subsystem-capacity-changed-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event:
+        channel: warehouse.material-flow-control.analytics
+        type: com.warehouse.wes.material-flow-control.subsystemcapacity.SubsystemCapacityChanged
+    business:
+      capability: flow.subsystem-capacity
+      process: subsystem-capacity-view
+      useCase: Service
+      triggers:
+      - kind: api
+        via: rest
+        ref: requestTransport
+        actor: agent:fulfillment-execution
+      - kind: api
+        via: rest
+        ref: cancelTransport
+        actor: agent:fulfillment-execution
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.asrs.AsrsCapacityChanged
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.amr-fleet-control.fleet.FleetCapacityChanged
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.storagejob.ContainerStored
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.asrs-control.storagejob.StorageJobFailed
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.amr-fleet-control.mission.ContainerPickedUp
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.amr-fleet-control.mission.LegCompleted
+        actor: system
+      - kind: event
+        ref: com.warehouse.wes.amr-fleet-control.mission.LegFailed
+        actor: system
+      - kind: schedule
+        ref: Tick
+        actor: system
+      - kind: schedule
+        ref: DispatchDue
+        actor: system
+      purpose: Analytics copy of SubsystemCapacityChanged for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+subscriptions:
+  - id: consume-asrs-control-container-stored
+    operation:
+      asset: asrs-control/asyncapi
+      id: receiveAsrsControlEvents
+      consumerOperation: receiveAsrsControlEvents
+      event: { channel: warehouse.asrs-control.events, types: [com.warehouse.wes.asrs-control.storagejob.ContainerStored] }
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCases: [Service]
+      purpose: "Track the container inside the AS/RS and end the STORE leg (advance or complete the transport)."
+  - id: consume-asrs-control-container-presented-at-port
+    operation:
+      asset: asrs-control/asyncapi
+      id: receiveAsrsControlEvents
+      consumerOperation: receiveAsrsControlEvents
+      event: { channel: warehouse.asrs-control.events, types: [com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort] }
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCases: [Service]
+      purpose: "End a RETRIEVE leg at its output port: a READ starts the next leg, NO_READ or MISMATCH sends the container to clarification."
+  - id: consume-asrs-control-storage-job-failed
+    operation:
+      asset: asrs-control/asyncapi
+      id: receiveAsrsControlEvents
+      consumerOperation: receiveAsrsControlEvents
+      event: { channel: warehouse.asrs-control.events, types: [com.warehouse.wes.asrs-control.storagejob.StorageJobFailed] }
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCases: [Service]
+      purpose: "Map a failed store or retrieve: re-plan a STORE once, fail the transport, or send the container to clarification."
+  - id: consume-asrs-control-equipment-state-changed
+    operation:
+      asset: asrs-control/asyncapi
+      id: receiveAsrsControlEvents
+      consumerOperation: receiveAsrsControlEvents
+      event: { channel: warehouse.asrs-control.events, types: [com.warehouse.wes.asrs-control.equipmentunit.EquipmentStateChanged] }
+    business:
+      capability: flow.subsystem-capacity
+      process: subsystem-capacity-view
+      useCases: [Service]
+      purpose: "Keep the last PackML state of each AS/RS unit for the read views."
+  - id: consume-asrs-control-asrs-capacity-changed
+    operation:
+      asset: asrs-control/asyncapi
+      id: receiveAsrsControlEvents
+      consumerOperation: receiveAsrsControlEvents
+      event: { channel: warehouse.asrs-control.events, types: [com.warehouse.wes.asrs-control.asrs.AsrsCapacityChanged] }
+    business:
+      capability: flow.subsystem-capacity
+      process: subsystem-capacity-view
+      useCases: [Service]
+      purpose: "Refresh the AS/RS capacity snapshot republished as SubsystemCapacityChanged for kind ASRS."
+  - id: consume-amr-fleet-control-leg-assigned
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.mission.LegAssigned] }
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCases: [Service]
+      purpose: "Record the robot assigned to a MOVE leg (the leg is in progress)."
+  - id: consume-amr-fleet-control-container-picked-up
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.mission.ContainerPickedUp] }
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCases: [Service]
+      purpose: "Move the container track onto the robot, confirm an AS/RS output-port pickup and free a station slot."
+  - id: consume-amr-fleet-control-leg-completed
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.mission.LegCompleted] }
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCases: [Service]
+      purpose: "Place the container at the leg's destination handoff point; the next leg starts or the transport completes."
+  - id: consume-amr-fleet-control-leg-failed
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.mission.LegFailed] }
+    business:
+      capability: flow.transport-order
+      process: transport-execution
+      useCases: [Service]
+      purpose: "Retry a MOVE leg as a new attempt, or fail the transport / hold the container in clarification."
+  - id: consume-amr-fleet-control-fleet-capacity-changed
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.fleet.FleetCapacityChanged] }
+    business:
+      capability: flow.subsystem-capacity
+      process: subsystem-capacity-view
+      useCases: [Service]
+      purpose: "Refresh the AMR fleet capacity snapshot republished as SubsystemCapacityChanged for kind AMR_FLEET."
+
+# The analytics twin of every event (channel warehouse.material-flow-control.analytics) IS written by the same
+# outbox transaction (internal/adapters/outbound/events/sink.go: TopicAnalytics, both streams per occurrence), but
+# apis/asyncapi.yaml at v0.1.1 declares NO operation on that channel (operations: only publish* on
+# materialFlowControlEvents), so no event.publish interaction can name an operation id of it and the builder
+# cannot express one. These entries only satisfy the coverage rule; the reason says what is true.
