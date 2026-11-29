@@ -27,14 +27,13 @@ domain code of its own (the one exception is the shared, opt-in
 - `scripts/coverage-quality.py` — the drift job's "high line-coverage but
   a surviving mutant" detector, verbatim from inventory-storage (this
   script's logic is package-path-agnostic).
-- `scripts/new-service.sh` — instantiation script. See its header comment.
 - `HARNESS.md` — the manifest: every sensor's purpose/cost/lifecycle
   position, and the real incident behind every fitness test.
 - `internal/domain/shared/gs1/` — GTIN / SSCC value objects, mod-10 and GS1-128 scan parser (stdlib only).
   Byte-identical in every service that adopts it (`migrate_v3.py --with-gs1`); edit it HERE only, then update
   `sourceDigest` in `checksum_test.go`. Not part of a default scaffold (`WITH_GS1=1` keeps it).
 - `templates/cloudevents/*.go.tmpl` — the fleet reference CloudEvents 1.0
-  helper + tests, generated into Kafka services by `new-service.sh`.
+  helper + tests, generated into Kafka services by the template's `new-service.sh`.
 - `templates/idempotency/replay_classes_test.go.tmpl` (driver-free, verbatim) +
   `replay_classes_wiring_test.go.tmpl` (the repo's closures) + `docs/idempotency-replay-classes.md` — the
   reference test and adoption steps for the fleet's idempotency replay classes (FINAL, OUTCOME,
