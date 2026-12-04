@@ -40,7 +40,11 @@ place a person is about to enter.
    reopened by someone else's command) starts a new episode: the close attempt is reset (accepted time, final refusal,
    last error and last outcome cleared; the count keeps counting) and the next tick sends a close under the new key,
    one the producer has never seen, so the area really closes again. A restriction is lifted once, so the reopen key
-   carries no episode. A supervisor never has to lift and request again to recover from a reversion.
+   carries no episode. A supervisor never has to lift and request again to recover from a reversion. The last call of
+   the previous episode is forgotten with the rest of the attempt, so the new close is due at once and not after the
+   spacing that belonged to the old key. Every recorded answer names the episode of the key its call was made under:
+   an answer for another episode (the call was in flight while the area was bound and then reverted) belongs to a key
+   the producer has replaced and changes nothing. The keys are built in one place, from the restriction's state.
 6. The producer's `area-already-closing` counts as closing (another caller's closure of the same area serves the
    person's intent). On a close, `area-not-found`, `closure-not-found` and `area-closed` are retryable refusals. On a
    reopen, `closure-not-found` means the closure is no longer the area's current one (it was reopened, or replaced):
@@ -52,8 +56,12 @@ place a person is about to enter.
    or a lift), with four causes: `CLEARANCE_STALLED` (the producer's clearance stalled), `PRODUCER_REFUSED` (a final
    refusal, or a retryable one that persisted past the deadline), `PRODUCER_UNREACHABLE` (no accepted close past the
    deadline) and `LIFT_UNCONFIRMED` (a restriction `LIFTING` for the deadline without a confirmed reopening). A stall
-   resets when the restriction is `CLEARED` and when a lift starts. Software does not solve a stall: a supervisor
-   lifts, or lifts and requests again once the cause is fixed.
+   resets when the restriction is `CLEARED` and when a lift starts. Software does not solve a stall. A stalled
+   `REQUESTED` restriction is lifted by a supervisor, who requests again once the cause is fixed. A stalled `LIFTING`
+   restriction is not lifted again: the reopen key is stable (a restriction is lifted once), so a second send would
+   only replay the producer's answer. It ends when the area is reopened on the producer's side (its operator, or a
+   repaired link): the fact arrives and the restriction is `LIFTED`. The requester of a lift is a name, like the
+   requester of the restriction.
 8. `SubsystemCapacityChanged` does not change: no consumer reads it today; a future consumer reads `AreaRestricted`.
 9. Non-goal, in these words: none of this is a safety function. A person is protected by the robot's own
    safety-rated scanner and stop circuit. "Area cleared" means "the fleet controller holds no reservation there and
