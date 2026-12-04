@@ -72,3 +72,67 @@ func (a *Attempt) record(at time.Time, outcome Outcome, code string) {
 		a.RefusedForGood = true
 	}
 }
+
+// CloseAnswer records one call to close the area. A final refusal of a REQUESTED restriction stalls it.
+func (r *AreaRestriction) CloseAnswer(at time.Time, outcome Outcome, code string) []any {
+	if !r.usable() {
+		return nil
+	}
+	r.s.Close.record(at.UTC(), outcome, code)
+	if outcome != AnswerFinal {
+		return nil
+	}
+	if r.s.Status != Requested {
+		return nil
+	}
+	return r.stall(at.UTC(), CauseProducerRefused)
+}
+
+// ReopenAnswer records one call to reopen the area; it never stalls.
+func (r *AreaRestriction) ReopenAnswer(at time.Time, outcome Outcome, code string) []any {
+	if !r.usable() {
+		return nil
+	}
+	r.s.Reopen.record(at.UTC(), outcome, code)
+	return nil
+}
+
+// CheckDeadline stalls a restriction that waited for the deadline: a REQUESTED one whose close was never
+// accepted, counted from the start of its close episode; a LIFTING one without a confirmed reopening, counted
+// from the lift. Once per period.
+func (r *AreaRestriction) CheckDeadline(at time.Time, deadline time.Duration) []any {
+	if !r.usable() {
+		return nil
+	}
+	if r.s.Stalled {
+		return nil
+	}
+	at = at.UTC()
+	if r.s.Status == Requested {
+		return r.closeDeadline(at, deadline)
+	}
+	if r.s.Status == Lifting {
+		return r.liftDeadline(at, deadline)
+	}
+	return nil
+}
+
+func (r *AreaRestriction) closeDeadline(at time.Time, deadline time.Duration) []any {
+	if !r.s.Close.AcceptedAt.IsZero() {
+		return nil
+	}
+	if at.Sub(r.s.EpisodeAt) < deadline {
+		return nil
+	}
+	if r.s.Close.LastOutcome == AnswerRetryable {
+		return r.stall(at, CauseProducerRefused)
+	}
+	return r.stall(at, CauseProducerUnreachable)
+}
+
+func (r *AreaRestriction) liftDeadline(at time.Time, deadline time.Duration) []any {
+	if at.Sub(r.s.LiftRequestedAt) < deadline {
+		return nil
+	}
+	return r.stall(at, CauseLiftUnconfirmed)
+}
