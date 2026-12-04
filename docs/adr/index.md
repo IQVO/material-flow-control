@@ -16,3 +16,4 @@ slug: /
 | [0006](0006-subsystem-capacity-measurement-and-publication.md) | Subsystem capacity — what is measured, how each subsystem maps, and when it is published | Accepted |
 | [0007](0007-observability-and-the-read-only-agentic-surfaces.md) | Observability and the read-only agentic surfaces | Accepted |
 | [0008](0008-retention-of-the-operational-tables.md) | Retention of the operational tables | Accepted |
+| [0009](0009-area-restrictions.md) | Area restrictions | Accepted |

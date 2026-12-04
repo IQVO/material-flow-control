@@ -1,0 +1,72 @@
+# ADR 0009: Area restrictions
+
+## Status
+
+Accepted
+
+## Context
+
+A person sometimes has to enter a part of the warehouse where robots work: to clear a jam, to recover a container, to
+maintain a rack. amr-fleet-control can close an area of its map to its robots (its ADR on traffic area closures) and
+reports when the closure is in force and when it ends. material-flow-control knows which places of its layout lie in
+such an automation area, decides which transport legs may run, and is the context a supervisor talks to. Nothing yet
+lets a supervisor say "keep automation out of this area", and nothing keeps this context from sending new work to a
+place a person is about to enter.
+
+## Decision
+
+1. An area restriction is a supervisor's request to keep automation out of an automation area so a person may enter.
+   It is identified by `restriction_id`, minted by the caller, and there is at most one open restriction per
+   automation area. Its record is kept after it is lifted, so the id never becomes new again (a retry answers the same
+   restriction, as a `transport_request_id` does).
+2. Status `REQUESTED -> CLEARED -> LIFTING -> LIFTED`. `CLEARED` only when the bound fleet area reported closed; the
+   facts are correlated by AREA, never by closure id. `CLEARED` reverts to `REQUESTED` when the bound area is no
+   longer closed (a robot inside again, or a reopening by command), published as `AreaEntryRevoked`: a person who was
+   told the area is clear must be told it no longer is. `LIFTED` only after amr-fleet-control confirmed reopening;
+   the lift command itself publishes nothing.
+3. Flow policy from `REQUESTED` on: no transport request to or from a place of the area is accepted, refused with the
+   existing reason `DESTINATION_UNREACHABLE`, never a new one. No leg to or from one is dispatched: a leg not yet
+   handed to a subsystem is held (its request is deferred, no call is made) and resumes when the restriction is
+   lifted. A leg the subsystem accepted and that has not picked up is asked to cancel through the same path as a WES
+   cancellation (`CancelRequested` and a `CANCEL_LEG` command, so its transport ends `CANCELLED`). A leg that picked up
+   runs to completion. amr-fleet-control decides nothing about containers.
+4. The close and the reopen are sent by the tick, not through the command outbox: every outbox command is keyed by an
+   order and a leg, and an area command has neither. The producer dedupes by closure id, and `closure_id` is the
+   `restriction_id`, under a stable `Idempotency-Key`: `close-area-<restriction_id>-<close episode>` and
+   `reopen-area-<restriction_id>`. A crash between the decision and the call loses nothing (the next tick sends it)
+   and every attempt is recorded on the restriction. The flow lock is never held across the HTTP call. This is the one
+   deliberate exception to "no subsystem call outside the dispatcher", and these are its reasons.
+5. The close episode starts at 1. Every return from `CLEARED` to `REQUESTED` (the bound area reverted, or it was
+   reopened by someone else's command) starts a new episode: the close attempt is reset (accepted time, final refusal,
+   last error and last outcome cleared; the count keeps counting) and the next tick sends a close under the new key,
+   one the producer has never seen, so the area really closes again. A restriction is lifted once, so the reopen key
+   carries no episode. A supervisor never has to lift and request again to recover from a reversion.
+6. The producer's `area-already-closing` counts as closing (another caller's closure of the same area serves the
+   person's intent). On a close, `area-not-found`, `closure-not-found` and `area-closed` are retryable refusals. On a
+   reopen, `closure-not-found` means the closure is no longer the area's current one (it was reopened, or replaced):
+   it counts as accepted and the restriction is treated as reopened in the same write. A final refusal stalls the
+   restriction and stops the close; an unreachable producer or a retryable refusal is retried at an interval
+   (`AREA_COMMAND_RETRY_SECONDS`); a `REQUESTED` restriction with no accepted close past a deadline
+   (`AREA_CLOSE_DEADLINE_SECONDS`) is stalled.
+7. `STALLED` is a published condition of `REQUESTED` and of `LIFTING`, raised once per period (a `REQUESTED` period,
+   or a lift), with four causes: `CLEARANCE_STALLED` (the producer's clearance stalled), `PRODUCER_REFUSED` (a final
+   refusal, or a retryable one that persisted past the deadline), `PRODUCER_UNREACHABLE` (no accepted close past the
+   deadline) and `LIFT_UNCONFIRMED` (a restriction `LIFTING` for the deadline without a confirmed reopening). A stall
+   resets when the restriction is `CLEARED` and when a lift starts. Software does not solve a stall: a supervisor
+   lifts, or lifts and requests again once the cause is fixed.
+8. `SubsystemCapacityChanged` does not change: no consumer reads it today; a future consumer reads `AreaRestricted`.
+9. Non-goal, in these words: none of this is a safety function. A person is protected by the robot's own
+   safety-rated scanner and stop circuit. "Area cleared" means "the fleet controller holds no reservation there and
+   sends no robot there".
+10. Storage: one `area_restrictions` row per `restriction_id` (a JSONB snapshot), a partial unique index that keeps one
+    open restriction per area, and no purge policy: the record is the tombstone of a caller-minted id and there are a
+    handful per day; the facts on Kafka are the audit trail.
+
+## Consequences
+
+- The domain gains the `AreaRestriction` aggregate (`internal/domain/arearestriction`), with five events:
+  `AreaRestricted`, `AreaClearedForEntry`, `AreaEntryRevoked`, `AreaRestrictionStalled` and `AreaRestrictionLifted`.
+- Operations that wait on a person's entry see a restriction's attempts and last error on the record, and a stalled
+  restriction as a fact.
+- A lift the producer never confirms is not silent: it is published as a stall with cause `LIFT_UNCONFIRMED`.
+- The routes, the facts on the wire, the persistence and the agent tools are recorded by the changes that add them.
