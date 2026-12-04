@@ -9,7 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestTheAsyncAPIContractDeclaresExactlyTheSevenTypesWithOneExampleEach(t *testing.T) {
+func TestTheAsyncAPIContractDeclaresExactlyTheTwelveTypesWithOneExampleEach(t *testing.T) {
 	b, err := os.ReadFile("../../../../apis/asyncapi.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +37,8 @@ func TestTheAsyncAPIContractDeclaresExactlyTheSevenTypesWithOneExampleEach(t *te
 		}
 	}
 	sort.Strings(names)
-	want := []string{"ContainerArrivedAtStation", "ContainerSentToClarification", "SubsystemCapacityChanged", "TransportAccepted",
+	want := []string{"AreaClearedForEntry", "AreaEntryRevoked", "AreaRestricted", "AreaRestrictionLifted", "AreaRestrictionStalled",
+		"ContainerArrivedAtStation", "ContainerSentToClarification", "SubsystemCapacityChanged", "TransportAccepted",
 		"TransportCompleted", "TransportFailed", "TransportRejected"}
 	if len(names) != len(want) {
 		t.Fatalf("messages = %v", names)
