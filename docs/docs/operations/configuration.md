@@ -154,11 +154,11 @@ areas:
 | `amr.fleetId` | The layout's `fleet.fleetId`. |
 | `amr.areaId` | An area of amr-fleet-control's map, bound by one area of the layout. |
 
-The rules are checked at boot and each is a boot error naming the file and the area: a blank `name`; a `name`
-with surrounding whitespace; a `name` over 128 characters or with a control character; a duplicate `name`; no
-`locationCodes`; a `locationCode` that is no place of this layout; a place in two areas (the same area may name a
-station by both its ids); a `locationCode` with surrounding whitespace; a blank `amr.areaId`; an `amr.areaId` with
-surrounding whitespace; an `amr.areaId` bound by two areas; an `amr.fleetId` other than `fleet.fleetId`. A misspelt
+The rules are checked at boot, in this order, and each is a boot error naming the file and the entry (the area,
+once it has a name): a blank `name`; a `name` with surrounding whitespace; a `name` over 128 characters or with a
+control character; a duplicate `name`; no `locationCodes`; a `locationCode` with surrounding whitespace; a
+`locationCode` that is no place of this layout; a place in two areas (the same area may name a station by both its
+ids); a blank `amr.areaId`; an `amr.areaId` with surrounding whitespace; an `amr.areaId` bound by two areas; an `amr.fleetId` other than `fleet.fleetId`. A misspelt
 key inside the block is a decode error naming the file, as everywhere else in the file.
 
 **Station buffer limits are configured here** ([ADR 0001](/docs/adr/0001-material-flow-control-bounded-context),
