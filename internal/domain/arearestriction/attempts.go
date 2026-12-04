@@ -73,9 +73,14 @@ func (a *Attempt) record(at time.Time, outcome Outcome, code string) {
 	}
 }
 
-// CloseAnswer records one call to close the area. A final refusal of a REQUESTED restriction stalls it.
-func (r *AreaRestriction) CloseAnswer(at time.Time, outcome Outcome, code string) []any {
+// CloseAnswer records one call to close the area, made under the close key of the given episode. An answer for
+// another episode (the call was in flight while the area was bound, then reverted) belongs to a key the producer
+// has since replaced and changes nothing. A final refusal of a REQUESTED restriction stalls it.
+func (r *AreaRestriction) CloseAnswer(episode int, at time.Time, outcome Outcome, code string) []any {
 	if !r.usable() {
+		return nil
+	}
+	if episode != r.s.CloseEpisode {
 		return nil
 	}
 	r.s.Close.record(at.UTC(), outcome, code)

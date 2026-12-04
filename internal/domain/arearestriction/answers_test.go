@@ -9,7 +9,7 @@ import (
 type answerFn func(r *AreaRestriction, at time.Time, o Outcome, code string) []any
 
 func closeAnswer(r *AreaRestriction, at time.Time, o Outcome, code string) []any {
-	return r.CloseAnswer(at, o, code)
+	return r.CloseAnswer(r.State().CloseEpisode, at, o, code)
 }
 
 func reopenAnswer(r *AreaRestriction, at time.Time, o Outcome, code string) []any {
@@ -53,7 +53,7 @@ func TestAnswersRecordOnTheirOwnAttempt(t *testing.T) {
 func TestAnswersRecordFromEveryStatus(t *testing.T) {
 	for _, from := range allStatuses {
 		r := in(from)
-		r.CloseAnswer(at(1), AnswerRetryable, "closure-not-found")
+		r.CloseAnswer(1, at(1), AnswerRetryable, "closure-not-found")
 		r.ReopenAnswer(at(1), AnswerRetryable, "area-closed")
 		if s := r.State(); s.Close.Count != 1 || s.Reopen.Count != 1 {
 			t.Fatalf("%s: %+v", from, s)
@@ -64,7 +64,7 @@ func TestAnswersRecordFromEveryStatus(t *testing.T) {
 func TestACloseAnswerWithAnUnknownOutcomeRecordsNothing(t *testing.T) {
 	r := in(Requested)
 	before := r.State()
-	if events := r.CloseAnswer(at(1), Outcome("MAYBE"), "x"); events != nil {
+	if events := r.CloseAnswer(1, at(1), Outcome("MAYBE"), "x"); events != nil {
 		t.Fatalf("events %v", events)
 	}
 	r.ReopenAnswer(at(1), Outcome("MAYBE"), "x")
@@ -73,11 +73,11 @@ func TestACloseAnswerWithAnUnknownOutcomeRecordsNothing(t *testing.T) {
 
 func TestACloseAnswerOfAcceptedClearsTheLastError(t *testing.T) {
 	r := in(Requested)
-	r.CloseAnswer(at(1), AnswerRetryable, "area-not-found")
+	r.CloseAnswer(1, at(1), AnswerRetryable, "area-not-found")
 	if got := r.State().Close; got.LastOutcome != AnswerRetryable || got.LastError != "area-not-found" {
 		t.Fatalf("%+v", got)
 	}
-	r.CloseAnswer(at(2), AnswerAccepted, "")
+	r.CloseAnswer(1, at(2), AnswerAccepted, "")
 	if got := r.State().Close; got.LastOutcome != AnswerAccepted || got.LastError != "" || !got.AcceptedAt.Equal(at(2)) {
 		t.Fatalf("%+v", got)
 	}
@@ -85,7 +85,7 @@ func TestACloseAnswerOfAcceptedClearsTheLastError(t *testing.T) {
 
 func TestAFinalCloseAnswerFromRequestedStalls(t *testing.T) {
 	r := in(Requested)
-	ev := one[AreaRestrictionStalled](t, r.CloseAnswer(at(1).In(zone), AnswerFinal, "area-not-found-for-good"))
+	ev := one[AreaRestrictionStalled](t, r.CloseAnswer(1, at(1).In(zone), AnswerFinal, "area-not-found-for-good"))
 	want := AreaRestrictionStalled{RestrictionID: "r-1", Area: "pick-zone", Cause: CauseProducerRefused, LocationCodes: []string{"A-01", "A-02"}, At: at(1)}
 	if !reflect.DeepEqual(ev, want) || ev.At.Location() != time.UTC {
 		t.Fatalf("event %+v, want %+v", ev, want)
@@ -102,7 +102,7 @@ func TestAFinalCloseAnswerFromRequestedStalls(t *testing.T) {
 func TestAFinalCloseAnswerRaisesNoSecondStall(t *testing.T) {
 	r := in(Requested)
 	r.BoundStalled(at(1))
-	if events := r.CloseAnswer(at(2), AnswerFinal, "x"); events != nil {
+	if events := r.CloseAnswer(1, at(2), AnswerFinal, "x"); events != nil {
 		t.Fatalf("events %v", events)
 	}
 	if got := r.State(); got.StallCause != CauseClearanceStalled || !got.StalledAt.Equal(at(1)) || !got.Close.RefusedForGood {
@@ -113,7 +113,7 @@ func TestAFinalCloseAnswerRaisesNoSecondStall(t *testing.T) {
 func TestOnlyAFinalCloseAnswerOfRequestedStalls(t *testing.T) {
 	for _, from := range []Status{Cleared, Lifting, Lifted} {
 		r := in(from)
-		if events := r.CloseAnswer(at(1), AnswerFinal, "x"); events != nil {
+		if events := r.CloseAnswer(1, at(1), AnswerFinal, "x"); events != nil {
 			t.Fatalf("%s: %v", from, events)
 		}
 		if got := r.State(); got.Stalled || !got.Close.RefusedForGood || got.Close.Count != 1 {
@@ -122,7 +122,7 @@ func TestOnlyAFinalCloseAnswerOfRequestedStalls(t *testing.T) {
 	}
 	for _, o := range []Outcome{AnswerAccepted, AnswerRetryable, AnswerUnreachable} {
 		r := in(Requested)
-		if events := r.CloseAnswer(at(1), o, "x"); events != nil || r.State().Stalled || r.State().Close.RefusedForGood {
+		if events := r.CloseAnswer(1, at(1), o, "x"); events != nil || r.State().Stalled || r.State().Close.RefusedForGood {
 			t.Fatalf("%s stalled: %v", o, events)
 		}
 	}

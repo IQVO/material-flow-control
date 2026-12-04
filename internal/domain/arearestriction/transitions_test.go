@@ -72,7 +72,7 @@ func assertReverted(t *testing.T, r *AreaRestriction, events []any, before State
 	want2.Status = Requested
 	want2.CloseEpisode = 2
 	want2.EpisodeAt = at(9)
-	want2.Close = Attempt{Count: 3, LastAt: at(1)}
+	want2.Close = Attempt{Count: 3} // the count keeps counting; the last call is forgotten, so the new key is due at once
 	if got := r.State(); !reflect.DeepEqual(got, want2) {
 		t.Fatalf("state:\n got %+v\nwant %+v", got, want2)
 	}

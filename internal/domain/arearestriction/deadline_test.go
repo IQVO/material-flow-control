@@ -64,7 +64,7 @@ func TestCheckDeadlineIsANoOpBeforeTheDeadlineOrOnceAccepted(t *testing.T) {
 
 func TestCheckDeadlineAfterAFinalRefusalIsANoOp(t *testing.T) {
 	r := requested(t)
-	one[AreaRestrictionStalled](t, r.CloseAnswer(at(1), AnswerFinal, "x"))
+	one[AreaRestrictionStalled](t, r.CloseAnswer(1, at(1), AnswerFinal, "x"))
 	if events := r.CheckDeadline(at(120), deadline); events != nil {
 		t.Fatalf("events %v", events)
 	}

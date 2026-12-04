@@ -231,11 +231,11 @@ func TestAnUnusableAggregateChangesNothing(t *testing.T) {
 		"ReopenedLift":  {blank(Lifting), func(r *AreaRestriction) []any { return r.BoundReopened(at(1)) }},
 		"ReopenedClear": {blank(Cleared), func(r *AreaRestriction) []any { return r.BoundReopened(at(1)) }},
 		"BoundStalled":  {blank(Requested), func(r *AreaRestriction) []any { return r.BoundStalled(at(1)) }},
-		"CloseAnswer":   {blank(Requested), func(r *AreaRestriction) []any { return r.CloseAnswer(at(1), AnswerFinal, "x") }},
+		"CloseAnswer":   {blank(Requested), func(r *AreaRestriction) []any { return r.CloseAnswer(1, at(1), AnswerFinal, "x") }},
 		"ReopenAnswer":  {blank(Requested), func(r *AreaRestriction) []any { return r.ReopenAnswer(at(1), AnswerFinal, "x") }},
 		"DeadlineClose": {blank(Requested), func(r *AreaRestriction) []any { return r.CheckDeadline(at(60), time.Minute) }},
 		"DeadlineLift":  {blank(Lifting), func(r *AreaRestriction) []any { return r.CheckDeadline(at(60), time.Minute) }},
-		"UnknownClose":  {unknown(), func(r *AreaRestriction) []any { return r.CloseAnswer(at(1), AnswerAccepted, "") }},
+		"UnknownClose":  {unknown(), func(r *AreaRestriction) []any { return r.CloseAnswer(1, at(1), AnswerAccepted, "") }},
 		"UnknownReopen": {unknown(), func(r *AreaRestriction) []any { return r.ReopenAnswer(at(1), AnswerAccepted, "") }},
 	}
 	for name, tc := range commands {

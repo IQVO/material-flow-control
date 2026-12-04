@@ -5,6 +5,7 @@ package arearestriction
 
 import (
 	"errors"
+	"strconv"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -163,6 +164,15 @@ func Rehydrate(s State) *AreaRestriction {
 // State returns a deep copy of the persisted form.
 func (r *AreaRestriction) State() State { return Rehydrate(r.s).s }
 
+// CloseKey is the idempotency key of the close call of the current episode: a producer that has seen it answers
+// the same, so a reverted restriction re-closes under a new one.
+func (s State) CloseKey() string {
+	return "close-area-" + s.RestrictionID + "-" + strconv.Itoa(s.CloseEpisode)
+}
+
+// ReopenKey is the idempotency key of the reopen call: a restriction is lifted once, so it carries no episode.
+func (s State) ReopenKey() string { return "reopen-area-" + s.RestrictionID }
+
 // Status is the current status.
 func (r *AreaRestriction) Status() Status { return r.s.Status }
 
@@ -198,7 +208,7 @@ func (r *AreaRestriction) Lift(requestedBy string, via *InitiatedBy, at time.Tim
 	if !r.usable() {
 		return nil, ErrInvalid
 	}
-	if utf8.RuneCountInString(requestedBy) > MaxIDLength {
+	if !identifier(requestedBy) {
 		return nil, ErrInvalid
 	}
 	if at.IsZero() {
@@ -273,12 +283,13 @@ func (r *AreaRestriction) BoundStalled(at time.Time) []any {
 }
 
 // revert returns a CLEARED restriction to REQUESTED under a new close episode: the close attempt starts over
-// (its count keeps counting) so the next call carries a key the producer has never seen.
+// (its count keeps counting, its last call is forgotten) so the next call is due at once and carries a key the
+// producer has never seen.
 func (r *AreaRestriction) revert(at time.Time) []any {
 	r.s.Status = Requested
 	r.s.CloseEpisode++
 	r.s.EpisodeAt = at
-	r.s.Close = Attempt{Count: r.s.Close.Count, LastAt: r.s.Close.LastAt}
+	r.s.Close = Attempt{Count: r.s.Close.Count}
 	return []any{AreaEntryRevoked{RestrictionID: r.s.RestrictionID, Area: r.s.Area, LocationCodes: r.codes(), At: at}}
 }
 
