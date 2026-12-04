@@ -262,7 +262,7 @@ interactions:
       triggers:
         - { kind: api, via: rest, ref: requestAreaRestriction, actor: human:supervisor }
         - { kind: api, via: mcp, ref: request_area_restriction, actor: agent:warehouse-ops-agent }
-      purpose: "Tell the supervisor screen and the WES that automation is to be kept out of the area."
+      purpose: "Tell fulfillment-execution that automation is to be kept out of the area, so it plans no work there."
       criticality: best-effort
       onFailure: outbox-retry
   - id: service-publish-area-cleared-for-entry
@@ -278,7 +278,7 @@ interactions:
       useCase: Service
       triggers:
         - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed, actor: system }
-      purpose: "Tell the supervisor screen and the WES that the fleet controller holds no reservation in the area and sends no robot there."
+      purpose: "Tell fulfillment-execution that the fleet controller holds no reservation in the area and sends no robot there, so a person may enter."
       criticality: best-effort
       onFailure: outbox-retry
   - id: service-publish-area-entry-revoked
@@ -332,7 +332,7 @@ interactions:
         - { kind: api, via: rest, ref: liftAreaRestriction, actor: human:supervisor }
         - { kind: api, via: mcp, ref: lift_area_restriction, actor: agent:warehouse-ops-agent }
         - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened, actor: system }
-      purpose: "Tell the supervisor screen and the WES that the area is open to automation again."
+      purpose: "Tell fulfillment-execution that the area is open to automation again."
       criticality: best-effort
       onFailure: outbox-retry
 
