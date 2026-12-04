@@ -11,6 +11,8 @@
 - **HandoffPoint** — where a container passes between subsystems: an AS/RS port, an AMR pickup or drop node.
 - **Place** — anything a request can name: the AS/RS (its logical location code), a station (id or location code),
   a handoff (decant, pack, dock, forward), a clarification point, an AS/RS port.
+- **Automation area** — a named group of this layout's places (location codes) bound to one area of the AMR fleet's
+  map; declared in the layout, immutable after boot; `layout.Areas()`.
 - **ContainerTrack** — the physical position of one container and its history inside the automation.
 - **StationQueue** — the occupants and the waiting arrivals of one goods-to-person station, under its buffer limit.
 - **ClarificationPoint** — where a container goes when it cannot be identified or does not match its order.

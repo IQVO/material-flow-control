@@ -16,6 +16,7 @@ description: "The terms of material-flow-control as the code and the contracts u
 | **Leg reference** | `<orderId>.<seq>.<attempt>`: sent as the subsystem request's `reference`, the base of its Idempotency-Key, and the key every subsystem fact is matched by. | `Leg.Ref` |
 | **HandoffPoint** | A place where a container passes from one subsystem to another: an AS/RS port, an AMR pickup or drop node at a station, a handoff or a clarification point. | layout `handoffPointId` |
 | **Place** | Anything the layout names: the AS/RS (`ASRS`), an AS/RS port (`ASRS_PORT`), a station (`STATION`), a handoff (`HANDOFF`), a clarification point (`CLARIFICATION`). | `layout.Place`, `layout.PlaceKind` |
+| **Automation area** | A named group of this layout's places (location codes) bound to one area of the AMR fleet's map; declared in the layout file, immutable after boot. | `layout.Area`, `layout.Areas()` |
 | **ContainerTrack** | The physical position of one container, its active order, its clarification hold and its move history. | `internal/domain/containertrack` (`Track`) |
 | **Position** | `IN_ASRS`, `AT_PORT`, `ON_ROBOT`, `AT_STATION`, `AT_HANDOFF`, `AT_CLARIFICATION` or `UNKNOWN`, with a code (location code, station id, or the fleet id for `ON_ROBOT`). | `containertrack.PositionKind` |
 | **StationQueue** | The occupants (admitted containers, in position order) and the waiting arrivals of one goods-to-person station, under its buffer limit. | `internal/domain/stationqueue` (`Queue`) |

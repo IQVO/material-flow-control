@@ -96,6 +96,7 @@ refuse a `default_transaction_read_only` startup parameter, so none is needed).
 | `stations[]` | `stationId`, optional `locationCode`, `handoffPointId`, `bufferLimit` (at least 1) |
 | `handoffs[]` | `locationCode`, `handoffPointId`, `kind` `DECANT`, `PACK`, `DOCK`, `FORWARD` or `OTHER` |
 | `clarificationPoints[]` | `locationCode`, `handoffPointId`; at least one |
+| `areas[]` | optional automation areas (below): `name`, `locationCodes[]`, `amr` (`fleetId`, `areaId`) |
 
 AS/RS and port ids must equal asrs-control's layout; handoff point ids must be amr-fleet-control map nodes. The three
 files change together. An unknown key, an empty file (`layout is empty`) and an id or location code with
@@ -135,6 +136,30 @@ clarificationPoints:
 
 The example codes (`WH1-GTP-ST1`, `WH1-RCV-DEC1`, ...) are example data; a deployed layout uses the site's real
 facility-layout location codes.
+
+**Automation areas** (`areas[]`, optional): a named group of this layout's places bound to one area of the AMR
+fleet's map. A layout without the block has no automation areas; one with it declares each area as:
+
+```yaml
+areas:
+  - name: RACK_FACE
+    locationCodes: [WH1-AUTO-ASRS-ASRS1-01-00-OUT1, WH1-AUTO-ASRS-ASRS1-02-00-OUT2]
+    amr: {fleetId: AMR1, areaId: RACK_FACE}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `name` | The area's name, unique in the layout: 1 to 128 characters without control characters, no surrounding whitespace. |
+| `locationCodes[]` | At least one location code of this layout; a station is found by its `stationId` or its `locationCode`, which is one place. |
+| `amr.fleetId` | The layout's `fleet.fleetId`. |
+| `amr.areaId` | An area of amr-fleet-control's map, bound by one area of the layout. |
+
+The rules are checked at boot and each is a boot error naming the file and the area: a blank `name`; a `name`
+with surrounding whitespace; a `name` over 128 characters or with a control character; a duplicate `name`; no
+`locationCodes`; a `locationCode` that is no place of this layout; a place in two areas (the same area may name a
+station by both its ids); a `locationCode` with surrounding whitespace; a blank `amr.areaId`; an `amr.areaId` with
+surrounding whitespace; an `amr.areaId` bound by two areas; an `amr.fleetId` other than `fleet.fleetId`. A misspelt
+key inside the block is a decode error naming the file, as everywhere else in the file.
 
 **Station buffer limits are configured here** ([ADR 0001](/docs/adr/0001-material-flow-control-bounded-context),
 decision 4): `stations[].bufferLimit` is this context's configuration, not a facility-layout attribute. Changing a
