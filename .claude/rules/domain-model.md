@@ -43,9 +43,9 @@ Pure policies: `layout` (places and handoff points), `routing` (places → leg p
 
 `transportrequest`: TransportRejected. `transportorder`: TransportAccepted, ContainerArrivedAtStation,
 TransportCompleted, TransportFailed. `containertrack`: ContainerSentToClarification. `subsystemcapacity`:
-SubsystemCapacityChanged. Full types in ADR 0003; never invent a type outside that list. `arearestriction`: the five
-area events (AreaRestricted, AreaClearedForEntry, AreaEntryRevoked, AreaRestrictionStalled, AreaRestrictionLifted)
-exist in the package and are wired by the change that publishes them (ADR 0009).
+SubsystemCapacityChanged. `arearestriction`: AreaRestricted, AreaClearedForEntry, AreaEntryRevoked,
+AreaRestrictionStalled, AreaRestrictionLifted (encoded and published on the wire; the use cases that raise them
+come with ADR 0009's later changes). Full types in ADR 0003; never invent a type outside that list.
 
 ## Key use cases (internal/application/usecases, one `Service`)
 
