@@ -265,6 +265,20 @@ func TestABadRequesterIsRefusedBeforeTheStateOfTheRestrictionIsLookedAt(t *testi
 	}
 }
 
+func TestALiftOfARowTheDomainCannotUseIsAFaultOfTheStoreNotAnInvalidRequest(t *testing.T) {
+	e := decantAreaEnv(t)
+	e.restrict("r-1", "DECANT-ZONE")
+	st, _ := e.restrictions().Get(ctx, "r-1")
+	st.Status = "BOGUS"
+	if err := e.restrictions().Save(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.svc.LiftRestriction(ctx, "r-1", "supervisor-2", nil)
+	if !errors.Is(err, arearestriction.ErrInvalid) || errors.Is(err, usecases.ErrInvalidRestriction) {
+		t.Fatalf("lift of an unusable row = %v, want the domain's error and not the caller's invalid request", err)
+	}
+}
+
 func TestALiftedRestrictionFreesTheAreaAndOnlyTheNewOneIsOpen(t *testing.T) {
 	e := decantAreaEnv(t)
 	e.restrict("r-1", "DECANT-ZONE")

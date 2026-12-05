@@ -165,7 +165,7 @@ func (s *Service) LiftRestriction(ctx context.Context, id, requestedBy string, v
 		}
 		// A lift raises nothing: the fact is published when the producer confirms the reopening.
 		if _, err := r.Lift(requestedBy, via, f.now); err != nil {
-			return fmt.Errorf("%w: %w", ErrInvalidRestriction, err)
+			return err // the requester is valid: the stored row is not, which is no fault of the caller
 		}
 		view = restrictionView(r.State())
 		return f.commit()
