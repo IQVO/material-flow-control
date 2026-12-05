@@ -114,3 +114,42 @@ func TestAnEmptyEnvironmentNamesEveryMandatoryVariableAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// A close that never got its answer is judged at AREA_CLOSE_DEADLINE_SECONDS: by then every call that was sent has
+// ended, which holds only while a call (SUBSYSTEM_TIMEOUT_MS) is shorter than the deadline.
+func TestTheCloseDeadlineMustBeLongerThanTheSubsystemTimeout(t *testing.T) {
+	for _, c := range []struct {
+		timeoutMS, deadlineS string
+		ok                   bool
+	}{
+		{"59999", "60", true},
+		{"60000", "60", false},
+		{"60001", "60", false},
+		{"60000", "61", true},
+		{"120000", "60", false},
+		{"5000", "60", true},
+	} {
+		m := full()
+		m["SUBSYSTEM_TIMEOUT_MS"], m["AREA_CLOSE_DEADLINE_SECONDS"] = c.timeoutMS, c.deadlineS
+		_, err := loadConfig(env(m))
+		if c.ok != (err == nil) {
+			t.Errorf("timeout %s ms, deadline %s s: err = %v, want ok %v", c.timeoutMS, c.deadlineS, err, c.ok)
+		}
+		want := "AREA_CLOSE_DEADLINE_SECONDS (" + c.deadlineS + " s) must be longer than SUBSYSTEM_TIMEOUT_MS (" + c.timeoutMS + " ms)"
+		if !c.ok && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("timeout %s ms, deadline %s s: err = %v, want it to say %q", c.timeoutMS, c.deadlineS, err, want)
+		}
+	}
+}
+
+// The check reads the two variables: a malformed one is reported as itself, and not as a comparison with its zero.
+func TestAMalformedTimeoutOrDeadlineIsReportedAloneAndNotAsAComparison(t *testing.T) {
+	for _, name := range []string{"SUBSYSTEM_TIMEOUT_MS", "AREA_CLOSE_DEADLINE_SECONDS"} {
+		m := full()
+		m[name] = "soon"
+		_, err := loadConfig(env(m))
+		if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "must be longer than") {
+			t.Errorf("%s=soon: err = %v", name, err)
+		}
+	}
+}
