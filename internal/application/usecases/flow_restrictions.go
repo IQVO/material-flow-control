@@ -32,3 +32,22 @@ func (f *flow) saveRestrictions() error {
 	}
 	return nil
 }
+
+// restartClocks gives back the leg clock of every open order whose current leg has an end in the area: the time the
+// leg waited for the restriction is not counted against it. Nothing else of the order changes.
+func (f *flow) restartClocks(areaName string) error {
+	a, _ := f.s.l.Area(areaName) // an area the layout no longer names has no places: no leg is in it
+	open, err := f.s.d.Orders.Open(f.ctx)
+	if err != nil {
+		return err
+	}
+	for _, o := range open {
+		cur, _ := o.Current()
+		if !legEndsInArea(a, cur.From, cur.To) {
+			continue
+		}
+		o.RestartClock(f.now)
+		f.keep(o)
+	}
+	return nil
+}
