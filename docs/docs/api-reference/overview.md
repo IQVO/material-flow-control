@@ -25,4 +25,8 @@ description: "The interfaces of material-flow-control (REST, Kafka events, MCP, 
 | `POST /container-tracks/{containerId}/clarification-resolution` | `resolveClarification` | `200` the `ContainerTrack` |
 | `GET /stations/{stationId}` | `getStation` | `200` the `StationQueue` |
 | `GET /subsystems` | `listSubsystems` | `200` every capacity snapshot |
+| `POST /area-restrictions` | `requestAreaRestriction` | `202` the `AreaRestriction` |
+| `GET /area-restrictions` | `listAreaRestrictions` | `200` the open restrictions in area-name order |
+| `GET /area-restrictions/{restrictionId}` | `getAreaRestriction` | `200` the `AreaRestriction` |
+| `POST /area-restrictions/{restrictionId}/lifting` | `liftAreaRestriction` | `202` the `AreaRestriction`, `LIFTING` |
 | `GET /healthz`, `GET /readyz` | `healthz`, `readyz` | `200`; `/readyz` `503` while draining or a dependency is down |

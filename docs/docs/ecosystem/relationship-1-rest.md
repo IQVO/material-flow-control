@@ -22,6 +22,10 @@ Base path: the Service `material-flow-control` on :8080 (in-cluster `http://mate
 | `POST /container-tracks/{containerId}/clarification-resolution` | `ResolveClarification` | `{"location"?}` (a place reference; default: where the track is) | `200` `ContainerTrack` | `bad-request` 400 F, `container-track-not-found` 404 R, `unknown-location` 422 F, `not-in-clarification` 409 R |
 | `GET /stations/{stationId}` | `Station` | — | `200` `StationQueue` | `invalid-parameter` 400, `station-not-found` 404 |
 | `GET /subsystems` | `Subsystems` | — | `200` `{"subsystems": [SubsystemCapacity…]}` sorted by kind, id | — |
+| `POST /area-restrictions` | `RequestRestriction` | `{"restriction_id", "area", "reason", "requested_by"}` — all required; `restriction_id` 1-100 characters, `area` and `requested_by` 1-128, `reason` 1-200, none with a control character | `202` `AreaRestriction` + `Location: /area-restrictions/{restrictionId}` | `bad-request` 400 F, `invalid-parameter` 400 F, `area-restriction-conflict` 409 F, `area-already-restricted` 409 F, `unknown-area` 422 F |
+| `GET /area-restrictions` | `OpenRestrictions` | — (`?open=true`, the only value, and the default) | `200` `{"area_restrictions": [AreaRestriction…]}` in area-name order, `[]` when none | `invalid-parameter` 400 (`open` other than `true`) |
+| `GET /area-restrictions/{restrictionId}` | `Restriction` | — | `200` `AreaRestriction` (a lifted restriction stays readable) | `invalid-parameter` 400, `area-restriction-not-found` 404 |
+| `POST /area-restrictions/{restrictionId}/lifting` | `LiftRestriction` | optional `{"requested_by"}` | `202` `AreaRestriction` (`LIFTING`; one already `LIFTING` or `LIFTED` answers as it is) | `bad-request` 400 F, `invalid-parameter` 400 F, `area-restriction-not-found` 404 R |
 | `GET /healthz`, `GET /readyz` | probes | — | `200` | `503` while draining, while a dependency (Postgres, Kafka) is down, or from boot until both subsystem consumers caught up with the backlog sampled at boot (`subsystem-facts`; every POST then answers `503` `dependency-unavailable`, RETRYABLE) |
 
 Common: `idempotency-key-required` 400 F, `idempotency-key-invalid` 400 F (not 1-128 printable ASCII), `idempotency-key-reused` 409 F, `internal-error` 500 R (never stored), `dependency-unavailable` 503 R. F = FINAL (stored, replayed), O = OUTCOME (the rejection record and `TransportRejected` commit with the stored answer; replayed), R = RETRYABLE (key released, a retry executes).
@@ -31,6 +35,43 @@ Common: `idempotency-key-required` 400 F, `idempotency-key-invalid` 400 F (not 1
 Facts back on `warehouse.material-flow-control.events` (data fields; `*_at` this context's clock): TransportAccepted (`transport_order_id`, `transport_request_id`, `container_id`, `source`, `destination`, `purpose`, `priority`, `due_by`, `legs_planned`, `accepted_at`); TransportRejected (`transport_request_id`, `container_id`, `source`, `destination`, `purpose`, `reason`, `detail`, `rejected_at`); ContainerArrivedAtStation (`transport_order_id`, `transport_request_id`, `container_id`, `station_id`, `purpose`, `priority`, `due_by`, `queue_position`, `arrived_at`); TransportCompleted (`transport_order_id`, `transport_request_id`, `container_id`, `destination`, `purpose`, `completed_at`); TransportFailed (`transport_order_id`, `transport_request_id`, `container_id`, `purpose`, `reason`, `subsystem_reason`?, `container_location`?, `failed_at`); ContainerSentToClarification (`container_id`, `transport_order_id`?, `transport_request_id`?, `reason` ∈ `NO_READ`, `MISMATCH`, `CONTAINER_NOT_AT_SOURCE`, `CONTAINER_NOT_AT_PORT`, `STORAGE_MAP_MISMATCH`, `CONTAINER_ON_FAILED_ROBOT`, `scanned_container_id`?, `detected_at_location`, `clarification_point`? (set when the container is moved there), `sent_at`); SubsystemCapacityChanged (`subsystem_kind`, `subsystem_id`, `status`, `units_total`, `units_available`, `open_work`, `capacity_per_hour`, `buffer_limit`, `occupied`, `queue_depth`, `measured_at`).
 
 Rules for the caller (plan 05b): mint a NEW `transport_request_id` for every attempt, derived from the task id AND an attempt counter (a rejected id stays rejected, D7, ruling P4-R21, with no time bound); treat `422` as final for that id and never retry a rejected id; treat `410 transport-request-expired` as final too: the transport ended long ago (its order was purged after `ORDER_RETENTION_HOURS`), the id is never accepted again, so never reuse a `transport_request_id`, however old (ruling P4-R22); never poll — drive the task from `TransportAccepted`, `ContainerArrivedAtStation`, `TransportCompleted`, `TransportFailed`; dispatch on the full CloudEvents `type`, dedupe on `id`; for `RETURN` write no stock transaction (seam decision 4).
+
+## Area restrictions
+
+A supervisor keeps automation out of an automation area of the layout so a person may enter. This is not a safety
+function: the robots' own safety-rated scanner and stop circuit protect a person, and this context never stops a robot
+that is already inside the area. The restriction keeps new work out and tells the people when the area is clear.
+
+- `POST /area-restrictions` takes the caller's `restriction_id`, the area's name in the layout, a `reason` and who
+  asks (`requested_by`). It answers `202` with the restriction as `REQUESTED`. From then on a transport request to or
+  from a place of the area is rejected `DESTINATION_UNREACHABLE` (a pick from an AS/RS is rejected only when every one
+  of its output ports lies in a restricted area), a leg that has not picked up is asked to cancel, and the area is
+  cleared for entry only when `AreaClearedForEntry` is published (`CLEARED`). Subscribe to the events; do not poll.
+- The `restriction_id` is a domain key like `transport_request_id`: a retry of the same id and request answers the
+  restriction's current view and changes nothing; the same id with another request is `409 area-restriction-conflict`.
+  An area has one open restriction: another id for it is `409 area-already-restricted`, which records nothing, so retry
+  with a new id and a new `Idempotency-Key`. An area the layout does not declare is `422 unknown-area`. A lifted
+  restriction keeps its id, so the id is never new again.
+- `POST /area-restrictions/{restrictionId}/lifting` asks to restore the flow and answers `202` `LIFTING`. The
+  restriction is `LIFTED`, and `AreaRestrictionLifted` is published, only when amr-fleet-control confirms the area is
+  open again; a lift nobody confirms is published as a stall with the cause `LIFT_UNCONFIRMED`. The optional body
+  `{"requested_by"}` names who asks; without a name `lifted_by` is `unspecified`.
+- A transport request that was rejected `DESTINATION_UNREACHABLE` because its place lies in an automation area (the
+  `detail` names the area) is not lifted with the restriction: the id stays rejected, and the caller sends the request
+  again with a NEW `transport_request_id`.
+- `GET /area-restrictions` lists the restrictions that are not lifted, in area-name order, `{"area_restrictions": []}`
+  when there are none (`?open=true` is the only value `open` takes: a lifted restriction is read by its id).
+- The view (`AreaRestriction`): `restriction_id`, `area`, `location_codes`, `status` (`REQUESTED`, `CLEARED`,
+  `LIFTING`, `LIFTED`), `stalled`, `stall_cause`? (`CLEARANCE_STALLED`, `PRODUCER_REFUSED`, `PRODUCER_UNREACHABLE`,
+  `LIFT_UNCONFIRMED`), `reason`, `requested_by`, `requested_at`, `cleared_at`?, `lift_requested_at`?, `lifted_at`?,
+  `lifted_by`?, `close_attempts`, `reopen_attempts`, `close_error`?, `reopen_error`?. The two error fields carry the
+  stable code of the AMR fleet's last refusal (for example `area-not-found`), or `unreachable`; they are absent once the
+  call was accepted. The view names the area and its location codes only: never a fleet id, a fleet area id, a handoff
+  point, a robot or a leg.
+- The routes act only on areas the layout declares (`areas[]`, [Configuration](/docs/operations/configuration)). A layout
+  without the block has no area, so every request answers `422 unknown-area`; and the four traffic-area facts of
+  amr-fleet-control only act once the layout binds its areas to the AMR fleet's area ids: until then each is skipped.
+  The example layout and the chart's default layout declare none.
 
 ## Why every rejection is OUTCOME, `SUBSYSTEM_UNAVAILABLE` and `UNKNOWN_CONTAINER` included (ruling P4-R21)
 

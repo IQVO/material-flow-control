@@ -1,0 +1,1 @@
+{"parameters":[{"name":"open","in":"query","required":false,"description":"Only `true` is accepted: the open restrictions, which is also the default.","schema":{"type":"boolean","enum":[true]}}]}

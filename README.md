@@ -94,6 +94,9 @@ requires `Idempotency-Key`; errors are `application/problem+json` with a `code`;
 | `POST /container-tracks/{containerId}/clarification-resolution` | `200` `ContainerTrack` | `400` `bad-request`, `404` `container-track-not-found`, `409` `not-in-clarification`, `422` `unknown-location` |
 | `GET /stations/{stationId}` | `200` `StationQueue` | `400` `invalid-parameter`, `404` `station-not-found` |
 | `GET /subsystems` | `200` the capacity snapshots | |
+| `POST /area-restrictions` | `202` `AreaRestriction` | `400` `bad-request` / `invalid-parameter`, `409` `area-restriction-conflict` / `area-already-restricted`, `422` `unknown-area` |
+| `GET /area-restrictions`, `GET /area-restrictions/{restrictionId}` | `200` the open restrictions, or one `AreaRestriction` | `400` `invalid-parameter`, `404` `area-restriction-not-found` |
+| `POST /area-restrictions/{restrictionId}/lifting` | `202` `AreaRestriction` | `400` `bad-request` / `invalid-parameter`, `404` `area-restriction-not-found` |
 | `GET /healthz`, `GET /readyz` | `200` | `503` while draining or a dependency is down |
 
 ## Helm chart

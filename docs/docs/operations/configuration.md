@@ -163,6 +163,10 @@ control character; a duplicate `name`; no `locationCodes`; a `locationCode` with
 ids); a blank `amr.areaId`; an `amr.areaId` with surrounding whitespace; an `amr.areaId` bound by two areas; an `amr.fleetId` other than `fleet.fleetId`. A misspelt
 key inside the block is a decode error naming the file, as everywhere else in the file.
 
+The area restriction routes and the four traffic-area facts of amr-fleet-control act only on the areas declared here,
+bound to the AMR fleet's area ids: with no `areas:` block (the example layout and the chart's default layout carry
+none) every `POST /area-restrictions` answers `422 unknown-area` and every traffic-area fact is skipped.
+
 While an area is restricted, a transport request to or from a place of it is refused. A pick from an AS/RS is refused
 only when every one of its output ports lies in a restricted area (the port is chosen when the container is
 presented): leave at least one output port of each AS/RS outside the areas that may be restricted, or a restriction

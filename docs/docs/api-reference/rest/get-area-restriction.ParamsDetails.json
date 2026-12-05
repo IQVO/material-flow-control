@@ -1,0 +1,1 @@
+{"parameters":[{"name":"restrictionId","in":"path","required":true,"description":"The caller's restriction id.","schema":{"type":"string","minLength":1,"maxLength":128,"description":"No control characters.","title":"Id"}}]}

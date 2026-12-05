@@ -90,6 +90,40 @@ const sidebar: SidebarsConfig = {
     },
     {
       type: "category",
+      label: "area-restrictions",
+      link: {
+        type: "doc",
+        id: "api-reference/rest/area-restrictions",
+      },
+      items: [
+        {
+          type: "doc",
+          id: "api-reference/rest/request-area-restriction",
+          label: "Request an area restriction",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/list-area-restrictions",
+          label: "List the open area restrictions",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/get-area-restriction",
+          label: "Read an area restriction",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/lift-area-restriction",
+          label: "Ask to lift an area restriction",
+          className: "api-method post",
+        },
+      ],
+    },
+    {
+      type: "category",
       label: "probes",
       link: {
         type: "doc",
