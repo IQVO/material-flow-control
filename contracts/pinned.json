@@ -6,14 +6,14 @@
       "repo": "IQVO/asrs-control",
       "path": "apis/asyncapi.yaml",
       "ref": "develop",
-      "pinned_commit": "f1ce670ac48426fb94467cc18e0ced6ff88c6f38"
+      "pinned_commit": "65085f17ca315aba38e26f3522b284173f9aea78"
     },
     {
       "local": "contracts/asrs-control.openapi.yaml",
       "repo": "IQVO/asrs-control",
       "path": "apis/openapi.yaml",
       "ref": "develop",
-      "pinned_commit": "f1ce670ac48426fb94467cc18e0ced6ff88c6f38"
+      "pinned_commit": "65085f17ca315aba38e26f3522b284173f9aea78"
     },
     {
       "local": "contracts/amr-fleet-control.asyncapi.yaml",
