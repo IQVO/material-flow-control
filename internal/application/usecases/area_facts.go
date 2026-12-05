@@ -69,8 +69,8 @@ func (s *Service) areaFact(ctx context.Context, eventType, fleetID, areaID strin
 	was := r.State()
 	evs := apply(r, fl.now)
 	// A fact that changed nothing leaves the row alone; what decides is the state, not the events (a reopening after
-	// an accepted close starts a new close episode and raises nothing).
-	if len(evs) > 0 || !reflect.DeepEqual(was, r.State()) {
+	// an accepted close starts a new close episode and raises nothing, and an event is always a change of state).
+	if !reflect.DeepEqual(was, r.State()) {
 		fl.keepRestriction(r)
 	}
 	fl.events = append(fl.events, evs...)
