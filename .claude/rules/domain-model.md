@@ -51,12 +51,14 @@ come with ADR 0009's later changes). Full types in ADR 0003; never invent a type
 
 RequestTransport, CancelTransport, ResolveClarification; OnContainerStored, OnContainerPresented,
 OnStorageJobFailed, OnEquipmentStateChanged, OnAsrsCapacityChanged; OnLegAssigned, OnContainerPickedUp,
-OnLegCompleted, OnLegFailed, OnFleetCapacityChanged; DispatchDue; Tick; queries Transport, Track, Station,
-Subsystems, Order (internal view).
+OnLegCompleted, OnLegFailed, OnFleetCapacityChanged; RequestRestriction, LiftRestriction; DispatchDue; Tick; queries
+Transport, Track, Station, Subsystems, Order (internal view), Restriction, OpenRestrictions, PreviewRestriction.
 
 ## Conventions
 
 - Every write goes through `Service.write` (unit of work + flow lock); every Kafka fact through `Service.consume`
   (inbox claim in the same unit of work).
 - A fact for an unknown reference changes no order; a physical fact still moves the container's track.
+- A leg into a restricted automation area is held by the dispatcher, never called; an accepted unpicked leg is
+  cancelled through `CancelForArea`.
 - Tests assert exact statuses, reasons, positions and queue order.
