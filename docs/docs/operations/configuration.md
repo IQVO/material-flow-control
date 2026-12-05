@@ -82,7 +82,7 @@ binaries, never a silent fallback to `info`.
 | `SERVICE_VERSION` | `dev` | `service.version` and the Agent Card version. |
 | `ENVIRONMENT` | `local` | `deployment.environment.name`. |
 
-The database access of `cmd/a2a`, and of the read tools of `cmd/mcp`, is read-only in code (ruling P4-R17): every
+The database access of `cmd/a2a`, and of the read tools of `cmd/mcp`, is read-only in code: every
 transaction they begin is `BEGIN READ ONLY`, so a write fails with SQLSTATE 25006 whatever the DSN says (PgBouncer's
 transaction pooling may refuse a `default_transaction_read_only` startup parameter, so none is needed). `cmd/mcp` opens a
 second, read-write pool from the same `DATABASE_URL` for its two authority L3 restriction tools

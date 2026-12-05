@@ -45,7 +45,7 @@ The mcp and a2a Deployments mount the same layout item and set exactly what thei
 `DATABASE_URL` and `MIGRATIONS_DATABASE_URL` (from the Secret), `LOG_LEVEL`, `SERVICE_VERSION`, `ENVIRONMENT`,
 `OTEL_SERVICE_NAME` (`material-flow-control-mcp` / `-a2a`), `OTEL_EXPORTER_OTLP_ENDPOINT` and `MCP_ADDR` / `A2A_ADDR` (plus
 `A2A_AGENT_URL`, by default `http://<release>-a2a.<namespace>.svc.cluster.local:8093/`); never `KAFKA_BROKERS` nor a
-subsystem URL. The database access of `cmd/a2a`, and of the read tools of `cmd/mcp`, is read-only in code (ruling P4-R17):
+subsystem URL. The database access of `cmd/a2a`, and of the read tools of `cmd/mcp`, is read-only in code:
 every transaction they begin is `BEGIN READ ONLY`, so a write fails with SQLSTATE 25006 even through PgBouncer's
 transaction pooling, which may refuse a `default_transaction_read_only` startup parameter. The DSN needs no read-only
 option. `cmd/mcp` opens a second pool for the two authority L3 restriction tools ([ADR 0010](/docs/adr/0010-the-l3-restriction-tools)),

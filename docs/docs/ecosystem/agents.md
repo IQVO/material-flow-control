@@ -13,8 +13,7 @@ to move anything. The A2A agent is **READ-ONLY at authority L1**. The MCP server
 authority L3 tools that request and lift an [area restriction](/docs/adr/0009-area-restrictions)
 ([ADR 0010](/docs/adr/0010-the-l3-restriction-tools)). Both wire the layout and the Postgres read repositories into
 `usecases.Reader` (the same queries the REST adapter serves); they never dial Kafka, never call a subsystem and never
-start the relay or the dispatcher. The reads go through a READ ONLY pool: every transaction is `BEGIN READ ONLY` (ruling
-P4-R17), so a write fails with SQLSTATE 25006. The two L3 tools write through the only write seam, a second,
+start the relay or the dispatcher. The reads go through a READ ONLY pool: every transaction is `BEGIN READ ONLY`, so a write fails with SQLSTATE 25006. The two L3 tools write through the only write seam, a second,
 read-write pool behind one four-method interface; the rows they commit are executed and published by `cmd/api`. No
 authentication of any kind (fleet decision): the ClusterIP boundary is the control, which is why the human's
 confirmation of an L3 call lives in the caller and never here. Equipment ids (robot keys, storage job and leg ids)
