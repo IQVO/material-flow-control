@@ -14,7 +14,7 @@ mandatory variable is a boot error that names it (one JSON line, exit code 1).
 
 The end-to-end floor is Postgres 16, `confluentinc/confluent-local:7.6.1` (Kafka), Eclipse Mosquitto 2.0.20 (the
 subsystems' PLC link, not used by this service), `IQVO/equipment-emulator` (the simulated AS/RS and robots),
-`IQVO/asrs-control` built from `f1ce670` (the commit `contracts/pinned.json` pins) and `IQVO/amr-fleet-control` built from `86a142a` (the commit `contracts/pinned.json` pins). Start the
+`IQVO/asrs-control` built from `f1ce670` (the commit `contracts/pinned.json` pins) and `IQVO/amr-fleet-control` built from `7459780` (the commit `contracts/pinned.json` pins). Start the
 infrastructure:
 
 ```bash

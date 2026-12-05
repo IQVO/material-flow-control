@@ -30,7 +30,7 @@ RETRYABLE refusals (retried under the same key): `unknown-container`, `container
 ## amr-fleet-control (relationship 4)
 
 Base `AMR_FLEET_CONTROL_URL` (in-cluster `http://amr-fleet-control.warehouse-systems.svc.cluster.local`), contract:
-`contracts/amr-fleet-control.openapi.yaml`, pinned from `IQVO/amr-fleet-control` `develop` at `86a142a`.
+`contracts/amr-fleet-control.openapi.yaml`, pinned from `IQVO/amr-fleet-control` `develop` at `7459780`.
 
 | Command | Call | Success |
 | --- | --- | --- |

@@ -19,7 +19,9 @@ var Retryable = []string{"handoff-unreachable", "container-busy", "fleet-unavail
 	"leg-not-cancellable", "leg-ended",
 	// carry (Task 19 review, plan 03 P3-R13): refusals decided by configuration that can change inside the replay
 	// window (the map file; robots are created by robot facts) are RETRYABLE too.
-	"unknown-handoff-point", "fleet-not-found", "robot-not-found"}
+	"unknown-handoff-point", "fleet-not-found", "robot-not-found",
+	// the area-closure refusals, decided by the map and the closure registry, which change inside the replay window.
+	"area-closed", "area-not-found", "area-already-closing", "closure-not-found"}
 
 // Client calls amr-fleet-control.
 type Client struct{ c *subsystemhttp.Client }
