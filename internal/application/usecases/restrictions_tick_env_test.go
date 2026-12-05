@@ -58,6 +58,7 @@ type tickOpts struct {
 	noAmr     bool
 	gone      bool
 	brokenGet bool
+	debugLog  bool
 }
 
 // tickEnv is an env over the two-area floor whose service tells where each port is used from: the flow lock is
@@ -89,6 +90,10 @@ func newTickEnv(t *testing.T, o tickOpts) *tickEnv {
 	if o.brokenGet {
 		repo = brokenGet{te.spy}
 	}
+	level := slog.LevelInfo
+	if o.debugLog {
+		level = slog.LevelDebug
+	}
 	var amr ports.AmrClient = hookAmr{Amr: e.amr, te: te}
 	if o.noAmr {
 		amr = nil
@@ -98,7 +103,7 @@ func newTickEnv(t *testing.T, o tickOpts) *tickEnv {
 		UoW: keyedUoW{memory.NewUnitOfWork(s)}, Lock: te.lock, Requests: memory.NewRequests(s), Orders: te.ordSpy, Tracks: e.tracks,
 		Stations: memory.NewStations(s), Capacities: e.caps, Units: memory.NewUnits(s), Commands: e.cmds, Restrictions: repo,
 		Inbox: memory.NewInbox(s), Sink: e.events, Asrs: e.asrs, Amr: amr, Clock: e.clock, IDs: memory.NewIDs("u"),
-		Metrics: e.metrics, Kick: &memory.Kicker{}, Log: slog.New(slog.NewJSONHandler(te.logBuf, nil))})
+		Metrics: e.metrics, Kick: &memory.Kicker{}, Log: slog.New(slog.NewJSONHandler(te.logBuf, &slog.HandlerOptions{Level: level}))})
 	if err != nil {
 		t.Fatal(err)
 	}

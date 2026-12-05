@@ -34,6 +34,8 @@ type spyRestrictions struct {
 	blindToTheOpenArea bool
 	// failOpenAt makes the Nth Open call since reset answer errBoom (0: never).
 	failOpenAt, openCalls int
+	// failOpenByArea makes every OpenByArea answer errBoom.
+	failOpenByArea bool
 }
 
 var errBoom = errors.New("boom")
@@ -62,6 +64,9 @@ func (s *spyRestrictions) Open(c context.Context) ([]arearestriction.State, erro
 
 func (s *spyRestrictions) OpenByArea(c context.Context, area string) (arearestriction.State, error) {
 	s.note(c, "OpenByArea")
+	if s.failOpenByArea {
+		return arearestriction.State{}, errBoom
+	}
 	if s.blindToTheOpenArea {
 		return arearestriction.State{}, ports.ErrNotFound
 	}
