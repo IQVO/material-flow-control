@@ -262,3 +262,34 @@ func TestALiftNeedsARestrictionIDAndARequesterInBothModes(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryNameIsTrimmedBeforeItIsUsed(t *testing.T) {
+	h := newWriters(t)
+	h.fake.views["ar-1"], h.fake.views["ar-2"] = rackView(), gtpView()
+	h.call("request_area_restriction", args(map[string]any{"area": "  RACK_FACE\t", "reason": "r", "requestedBy": "s"}))
+	h.call("request_area_restriction", args(map[string]any{"area": " RACK_FACE ", "reason": "r", "requestedBy": "s", "dryRun": false, "restrictionId": " ar-1 ",
+		"proposalId": " prop-9 ", "approvedBy": "\tshift-lead ", "agentId": " ops-agent\n"}))
+	h.call("lift_area_restriction", args(map[string]any{"restrictionId": " ar-2 ", "requestedBy": " s ", "dryRun": false,
+		"proposalId": " prop-10 ", "approvedBy": " shift-lead ", "agentId": " ops-agent "}))
+	want := &arearestriction.InitiatedBy{Via: "mcp", ProposalID: "prop-9", ApprovedBy: "shift-lead", AgentID: "ops-agent"}
+	wantLift := &arearestriction.InitiatedBy{Via: "mcp", ProposalID: "prop-10", ApprovedBy: "shift-lead", AgentID: "ops-agent"}
+	if !reflect.DeepEqual(h.fake.previews, []string{"RACK_FACE"}) || len(h.fake.requests) != 1 || h.fake.requests[0].Area != "RACK_FACE" ||
+		h.fake.requests[0].ID != "ar-1" || !reflect.DeepEqual(h.fake.requests[0].InitiatedBy, want) ||
+		len(h.fake.lifts) != 1 || h.fake.lifts[0].id != "ar-2" || h.fake.lifts[0].by != "s" || !reflect.DeepEqual(h.fake.lifts[0].via, wantLift) {
+		t.Fatalf("previews %v, requests %+v, lifts %+v", h.fake.previews, h.fake.requests, h.fake.lifts)
+	}
+}
+
+func TestAnAttributionOf128CharactersIsAcceptedAnd129IsRefusedWhateverTheWidthOfACharacter(t *testing.T) {
+	for name, r := range map[string]string{"1 byte": "a", "2 bytes": "é", "3 bytes": "世", "4 bytes": "😀"} {
+		h := newWriters(t)
+		h.fake.views["ar-1"] = rackView()
+		for _, n := range []int{128, 129} {
+			res := h.call("request_area_restriction", request(map[string]any{"dryRun": false, "restrictionId": "ar-1", "agentId": strings.Repeat(r, n)}))
+			refused := strings.Contains(errorText(res), "invalid-argument: agentId")
+			if refused != (n == 129) {
+				t.Errorf("%s, %d characters: refused = %v (%q)", name, n, refused, errorText(res))
+			}
+		}
+	}
+}
