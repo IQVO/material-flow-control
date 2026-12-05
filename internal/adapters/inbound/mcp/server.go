@@ -15,6 +15,7 @@
 package mcp
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -31,8 +32,12 @@ const instructions = "material-flow-control: the WCS material flow controller â€
 	"positions, goods-to-person station queues and subsystem capacity. The tools are read-only tools (authority L1) and two " +
 	"authority L3 tools that change state only on a human's approval; nothing here moves a container."
 
-// NewServer builds the MCP server with every tool, resource and prompt registered.
-func NewServer(deps Deps) *mcp.Server {
+// NewServer builds the MCP server with every tool, resource and prompt registered. It refuses a nil Writes: a server
+// that listed the two L3 tools without a seam behind them would fail at the first approved call.
+func NewServer(deps Deps) (*mcp.Server, error) {
+	if deps.Writes == nil {
+		return nil, errors.New("mcp: Deps.Writes is required: the two authority L3 tools write through it")
+	}
 	server := mcp.NewServer(
 		&mcp.Implementation{Name: serverName, Version: serverVersion},
 		&mcp.ServerOptions{Instructions: instructions},
@@ -41,7 +46,7 @@ func NewServer(deps Deps) *mcp.Server {
 	deps.registerAreaTools(server)
 	deps.registerResources(server)
 	deps.registerPrompts(server)
-	return server
+	return server, nil
 }
 
 // Handler returns the Streamable HTTP handler. Stateless (Agentic Standard v2, AS-4): no

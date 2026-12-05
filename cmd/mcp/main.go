@@ -1,12 +1,15 @@
-// Command mcp is material-flow-control's read-only MCP server (ADR 0007): it wires the layout file and the
-// Postgres read repositories into the usecases.Reader (the SAME queries the REST adapter serves), hands it to
-// the inbound MCP adapter and serves MCP over Streamable HTTP only (no stdio, no SSE), stateless. It is a
-// second, independent deployable beside cmd/api.
+// Command mcp is material-flow-control's MCP server: read-only tools and two authority L3 tools (ADR 0007, ADR 0010).
+// It wires the layout file and the Postgres read repositories into the usecases.Reader (the SAME queries the REST
+// adapter serves) and, for the two L3 restriction tools, the write side of the application Service; it hands both to
+// the inbound MCP adapter and serves MCP over Streamable HTTP only (no stdio, no SSE), stateless. It is a second,
+// independent deployable beside cmd/api.
 //
-// READ-ONLY: no unit of work, flow lock, outbox, command outbox, inbox, subsystem client or Kafka client is
-// wired here, so this binary has no seam to write through, never dials Kafka, never calls a subsystem and
-// never starts the relay or the dispatcher. There is NO auth of any kind (fleet decision 2026-09-11):
-// access control is the in-cluster ClusterIP boundary.
+// The read tools read through a READ ONLY pool; the two L3 tools write through the only write seam,
+// RestrictionWrites, over a second, read-write pool. The rows that seam commits (the restriction, its events and the
+// leg cancellations) are executed and published by cmd/api: this binary has no subsystem client, no Kafka client and
+// no kicker, and never starts the relay, the dispatcher or the restriction tick. There is NO auth of any kind
+// (fleet decision 2026-09-11): access control is the in-cluster ClusterIP boundary, and the human's confirmation of
+// an L3 call lives in the caller.
 //
 // Environment:
 //
@@ -36,11 +39,13 @@ import (
 	"time"
 
 	inboundmcp "github.com/IQVO/material-flow-control/internal/adapters/inbound/mcp"
+	"github.com/IQVO/material-flow-control/internal/adapters/outbound/events"
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/postgres"
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/system"
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/telemetry"
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
 	layoutconfig "github.com/IQVO/material-flow-control/internal/config"
+	"github.com/IQVO/material-flow-control/internal/domain/layout"
 )
 
 // shutdownTimeout bounds the HTTP drain.
@@ -110,29 +115,57 @@ func run(w io.Writer, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	reads, closeReads, err := buildReads(ctx, cfg)
+	handler, closeAll, err := buildHandler(ctx, cfg, log)
 	if err != nil {
 		_ = ln.Close()
 		return err
 	}
-	defer closeReads()
-	srv := &http.Server{Handler: newRouter(inboundmcp.Handler(inboundmcp.NewServer(inboundmcp.Deps{Reads: reads})), log, cfg.ServiceName),
-		ReadHeaderTimeout: 5 * time.Second}
+	defer closeAll()
+	srv := &http.Server{Handler: newRouter(handler, log, cfg.ServiceName), ReadHeaderTimeout: 5 * time.Second}
 	log.Info("material-flow-control mcp listening (Streamable HTTP)", "addr", ln.Addr().String())
 	return serve(ctx, srv, ln)
 }
 
-// buildReads loads the layout, runs the idempotent migrations (this binary may boot before cmd/api) and wires the
-// Reader over the Postgres read repositories. READ-ONLY wiring: no unit of work, lock, outbox, command outbox,
-// inbox, subsystem client or Kafka client is constructed.
-func buildReads(ctx context.Context, cfg config) (*usecases.Reader, func(), error) {
-	l, err := layoutconfig.LoadLayout(cfg.LayoutFile)
+// buildHandler loads the layout once, runs the migrations, wires the read side and the write side over it and returns the
+// MCP handler and the function that closes both pools.
+func buildHandler(ctx context.Context, cfg config, log *slog.Logger) (http.Handler, func(), error) {
+	l, err := prepare(cfg)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := postgres.RunMigrations(cfg.MigrationsURL); err != nil {
-		return nil, nil, fmt.Errorf("migrations: %w", err)
+	reads, closeReads, err := buildReads(ctx, cfg, l)
+	if err != nil {
+		return nil, nil, err
 	}
+	writes, closeWrites, err := buildWrites(ctx, cfg, l, log)
+	if err != nil {
+		closeReads()
+		return nil, nil, err
+	}
+	server, err := inboundmcp.NewServer(inboundmcp.Deps{Reads: reads, Writes: writes})
+	if err != nil {
+		closeReads()
+		closeWrites()
+		return nil, nil, err
+	}
+	return inboundmcp.Handler(server), func() { closeReads(); closeWrites() }, nil
+}
+
+// prepare loads the layout and runs the idempotent migrations (this binary may boot before cmd/api).
+func prepare(cfg config) (*layout.Layout, error) {
+	l, err := layoutconfig.LoadLayout(cfg.LayoutFile)
+	if err != nil {
+		return nil, err
+	}
+	if err := postgres.RunMigrations(cfg.MigrationsURL); err != nil {
+		return nil, fmt.Errorf("migrations: %w", err)
+	}
+	return l, nil
+}
+
+// buildReads wires the Reader over the Postgres read repositories on a READ ONLY pool: no unit of work, lock, outbox,
+// command outbox, inbox, subsystem client or Kafka client is constructed here.
+func buildReads(ctx context.Context, cfg config, l *layout.Layout) (*usecases.Reader, func(), error) {
 	pool, err := postgres.NewReadOnlyPool(ctx, cfg.DatabaseURL) // ruling P4-R17: every transaction READ ONLY
 	if err != nil {
 		return nil, nil, fmt.Errorf("postgres: %w", err)
@@ -145,6 +178,35 @@ func buildReads(ctx context.Context, cfg config) (*usecases.Reader, func(), erro
 		return nil, nil, err
 	}
 	return r, pool.Close, nil
+}
+
+// buildWrites wires the application Service that the two authority L3 tools write through (ADR 0010) and returns it as the
+// seam the adapter names, over a second, read-write pool: the unit of work, the flow lock, the repositories, the command
+// outbox, the inbox and the event sink.
+// There is no subsystem client, no kicker and no metrics, and nothing is started: the rows these use cases commit (the
+// restriction, its events in the outbox and the leg cancellations in the command outbox) are executed and published by
+// cmd/api, the one replica that runs the dispatcher, the relay and the restriction tick. The only tunable the two use
+// cases read is the deadline of the cancellation command; its default equals cmd/api's LEG_REQUEST_DEADLINE_SECONDS default.
+func buildWrites(ctx context.Context, cfg config, l *layout.Layout, log *slog.Logger) (inboundmcp.RestrictionWrites, func(), error) {
+	pool, err := postgres.NewPool(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return nil, nil, fmt.Errorf("postgres (write pool): %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil { // fail at boot, not at the first approved request
+		pool.Close()
+		return nil, nil, fmt.Errorf("postgres (write pool): %w", err)
+	}
+	svc, err := usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: postgres.NewUnitOfWork(pool),
+		Lock: postgres.NewFlowLock(pool), Requests: postgres.NewRequests(pool), Orders: postgres.NewOrders(pool),
+		Tracks: postgres.NewTracks(pool), Stations: postgres.NewStations(pool), Capacities: postgres.NewCapacities(pool),
+		Units: postgres.NewUnits(pool), Commands: postgres.NewCommands(pool), Restrictions: postgres.NewRestrictions(pool),
+		Inbox: postgres.NewProcessedEvents(pool), Sink: events.NewSink(postgres.NewOutboxRepo(pool), system.IDs{}.NewID),
+		Clock: system.Clock{}, IDs: system.IDs{}, Log: log})
+	if err != nil {
+		pool.Close()
+		return nil, nil, err
+	}
+	return svc, pool.Close, nil
 }
 
 // serve runs srv on ln until ctx ends, then drains it.

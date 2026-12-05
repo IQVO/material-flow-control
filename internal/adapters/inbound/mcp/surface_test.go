@@ -8,9 +8,18 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// noWrites is a write seam no read test ever reaches.
+type noWrites struct{ RestrictionWrites }
+
 func session(t *testing.T, d Deps) *mcp.ClientSession {
 	t.Helper()
-	server := NewServer(d)
+	if d.Writes == nil {
+		d.Writes = noWrites{}
+	}
+	server, err := NewServer(d)
+	if err != nil {
+		t.Fatal(err)
+	}
 	st, ct := mcp.NewInMemoryTransports()
 	if _, err := server.Connect(context.Background(), st, nil); err != nil {
 		t.Fatal(err)
