@@ -8,7 +8,7 @@ description: "Relationships 4 and 5: the REST calls material-flow-control makes 
 # The subsystem interfaces (relationships 4 and 5)
 
 Relationships 4 and 5 use the same shape as relationship 1 (`202` + progress on events, `422` refused at once, a
-`.../cancellation` sub-resource, every POST idempotent, snake_case). Only the dispatcher calls them, outside any
+`.../cancellation` sub-resource, every POST idempotent, snake_case). Only the dispatcher calls them (except the area close and reopen, which the restriction tick sends), outside any
 transaction, with the command's `Idempotency-Key` (the leg reference based); clients live in
 `internal/adapters/outbound/asrs`, `internal/adapters/outbound/amr` and the shared `subsystemhttp`.
 
@@ -36,7 +36,7 @@ Base `AMR_FLEET_CONTROL_URL` (in-cluster `http://amr-fleet-control.warehouse-sys
 | --- | --- | --- |
 | `REQUEST_LEG` MOVE | `POST /fleets/{fleetId}/legs` `{container_id, from_handoff_point_id, to_handoff_point_id, reference?}` (`reference` omitted when empty) | `202` `Leg` (`leg_id`) |
 | `CANCEL_LEG` | `POST /fleets/{fleetId}/legs/{legId}/cancellation` | `200` / `202` |
-| close an area (a person wants to enter) | `POST /fleets/{fleetId}/area-closures` `{closure_id, area_id, reason}`, `Idempotency-Key: close-area-<restriction id>`; `closure_id` is this context's restriction id | `202` `AreaClosure` (`CLEARING`, then `CLOSED`; `closure_id`) |
+| close an area (a person wants to enter) | `POST /fleets/{fleetId}/area-closures` `{closure_id, area_id, reason}`, `Idempotency-Key: close-area-<restriction id>-<close episode>`; `closure_id` is this context's restriction id | `202` `AreaClosure` (`CLEARING`, then `CLOSED`; `closure_id`) |
 | reopen the area | `POST /fleets/{fleetId}/area-closures/{closureId}/reopening`, no body, `Idempotency-Key: reopen-area-<restriction id>` | `200` `AreaClosure` (`OPEN`; also for a closure already `OPEN`) |
 
 The two area calls are sent by the restriction tick outside any unit of work (ADR 0009), retried every

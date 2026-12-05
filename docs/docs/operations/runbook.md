@@ -114,6 +114,34 @@ again every 5 s; the leg goes out as soon as the recommended port is outside the
 A robot that fails inside a restricted area is not timed out while the restriction lasts: the leg timeout does not run
 for a leg with an end in the area, a picked-up leg included. Check the robot itself, not the transport.
 
+## A stalled area restriction
+
+`AreaRestrictionStalled` is published once per period of a restriction (a `REQUESTED` period, or a lift) that does not
+progress. The same condition is on the restriction's view as `stalled` and `stall_cause`; the area, the stall time and
+the attempts (`close_attempts`, `close_error`, `reopen_attempts`, `reopen_error`) are there too. Look at it with
+`GET /area-restrictions?open=true`. The tick logs `area restriction stalled` (WARN, with `area` and `cause`).
+
+A stall does not put a person at risk, because nothing in this service is a safety function: the robots' own
+safety-rated scanner and stop circuit protect a person who walks into an area. The stall means the restriction is not
+doing what it was asked to do, so the people waiting for the area must be told.
+
+| `stall_cause` | What happened | What to do |
+| --- | --- | --- |
+| `CLEARANCE_STALLED` | amr-fleet-control closed the area but a robot cannot leave it | a robot cannot leave the fleet area: follow amr-fleet-control's runbook |
+| `PRODUCER_REFUSED` | the close was refused for good, or a refusal that may pass (`area-not-found`, the area is absent from the running map) lasted past `AREA_CLOSE_DEADLINE_SECONDS` | read `close_error`: the map lacks the area, or the request was refused for good; fix the map or the layout binding, lift the restriction and request it again |
+| `PRODUCER_UNREACHABLE` | no close was accepted within `AREA_CLOSE_DEADLINE_SECONDS` because amr-fleet-control did not answer | amr-fleet-control is down or not answering: the calls continue every `AREA_COMMAND_RETRY_SECONDS` and the restriction stays in force (legs are held, requests refused) until it answers |
+| `LIFT_UNCONFIRMED` | the lift was asked but amr-fleet-control did not confirm the reopening within `AREA_CLOSE_DEADLINE_SECONDS` | see below |
+
+A stall is never cleared by software. Lifting a stalled `REQUESTED` restriction and requesting again starts a new
+period and a new close. A stalled `LIFTING` restriction is not lifted again: the reopen key is stable, so a second send
+would only replay the producer's answer, and a reopening the producer refused for good (`reopen_error`) is not sent
+again. It ends when the area is reopened on the producer's side (its operator, or a repaired link): the fact arrives
+and the restriction is `LIFTED`. If amr-fleet-control no longer holds the closure (it was reopened, or replaced), its
+answer `closure-not-found` ends the restriction at once, but only after it answered this restriction's close.
+
+While a restriction is stalled, nothing else changes: the flow policy still holds legs and refuses requests for the
+area, and the tick keeps calling at `AREA_COMMAND_RETRY_SECONDS` while a call is still due.
+
 ## LEG_TIMEOUT failures
 
 `TransportFailed` with `reason` `TIMEOUT` means a leg the subsystem accepted showed no progress fact for
