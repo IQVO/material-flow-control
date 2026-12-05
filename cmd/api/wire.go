@@ -75,7 +75,7 @@ func wire(ctx context.Context, cfg config, log *slog.Logger) (*app, error) {
 		purgers: append([]purger{{"idempotency_keys", postgres.NewIdempotencyStore(pool), mfchttp.IdempotencyWindow},
 			{"processed_events", postgres.NewProcessedEvents(pool), inboxRetention}}, retentionPurgers(pool, cfg)...),
 		purged: metrics}
-	a.loops = []func(context.Context){catchUp.Run, a.dispatch, a.tick, a.purge, func(ctx context.Context) { _ = relay.Run(ctx) }}
+	a.loops = []func(context.Context){catchUp.Run, a.dispatch, a.tick, a.restrictionTick, a.purge, func(ctx context.Context) { _ = relay.Run(ctx) }}
 	return a, nil
 }
 

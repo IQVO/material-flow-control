@@ -163,6 +163,9 @@ func (a *app) dispatch(ctx context.Context) {
 // tick fails stale legs TIMEOUT (decision D16).
 func (a *app) tick(ctx context.Context) { a.tickLoop(ctx, a.svc.Tick) }
 
+// restrictionTick sends the due area close and reopen calls (ADR 0009).
+func (a *app) restrictionTick(ctx context.Context) { a.tickLoop(ctx, a.svc.TickRestrictions) }
+
 // tickLoop runs tick every TickInterval, but never before the subsystem facts published before boot are applied: a
 // leg whose progress sits in that backlog is not stale (ruling P4-R20).
 func (a *app) tickLoop(ctx context.Context, tick func(context.Context) (int, error)) {
