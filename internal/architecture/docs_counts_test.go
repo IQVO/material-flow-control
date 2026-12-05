@@ -1,0 +1,164 @@
+package architecture
+
+// Docs-vs-code counts: every count the documentation states in words (the published and the consumed event types,
+// the messages of each consuming operation, the MCP tools and the A2A skills) is the count the contracts and the code
+// hold, so a type or a tool added in one place cannot leave the sentences of the others behind.
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+)
+
+var numberWords = []string{"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+	"thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"}
+
+func word(t *testing.T, n int) string {
+	t.Helper()
+	if n < 0 || n >= len(numberWords) {
+		t.Fatalf("no number word for %d", n)
+	}
+	return numberWords[n]
+}
+
+func readRepoFile(t *testing.T, rel string) string {
+	t.Helper()
+	b, err := os.ReadFile("../../" + rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+type asyncAPI struct {
+	Channels map[string]struct {
+		Messages map[string]any `yaml:"messages"`
+	} `yaml:"channels"`
+	Operations map[string]struct {
+		Action      string `yaml:"action"`
+		Description string `yaml:"description"`
+		Messages    []any  `yaml:"messages"`
+	} `yaml:"operations"`
+}
+
+func loadAsyncAPI(t *testing.T) asyncAPI {
+	t.Helper()
+	var spec asyncAPI
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, "apis/asyncapi.yaml")), &spec); err != nil {
+		t.Fatal(err)
+	}
+	return spec
+}
+
+// sentence is one statement of a count: the regular expression finds it in the file and each capture group holds a
+// number word that must equal the count of the same position.
+type sentence struct {
+	file, re string
+}
+
+func (s sentence) check(t *testing.T, want ...int) {
+	t.Helper()
+	m := regexp.MustCompile(`(?i)` + s.re).FindStringSubmatch(readRepoFile(t, s.file))
+	if m == nil {
+		t.Fatalf("%s: no sentence matches %q", s.file, s.re)
+	}
+	if len(m)-1 != len(want) {
+		t.Fatalf("%s: %q has %d counts, want %d", s.file, s.re, len(m)-1, len(want))
+	}
+	for i, n := range want {
+		if got := strings.ToLower(m[i+1]); got != word(t, n) {
+			t.Errorf("%s: %q says %q, the code and the contract hold %s", s.file, m[0], got, word(t, n))
+		}
+	}
+}
+
+// counts is what the contract holds: the types published, the types each source topic delivers that we consume.
+func counts(t *testing.T) (published, asrs, amr int) {
+	t.Helper()
+	spec := loadAsyncAPI(t)
+	return len(spec.Channels["materialFlowControlEvents"].Messages), len(spec.Channels["asrsControlEvents"].Messages),
+		len(spec.Channels["amrFleetControlEvents"].Messages)
+}
+
+func TestTheEventCountsTheDocsStateAreTheContractsCounts(t *testing.T) {
+	published, asrs, amr := counts(t)
+	consumed := asrs + amr
+	for _, c := range []struct {
+		s    sentence
+		want []int
+	}{
+		{sentence{"apis/asyncapi.yaml", `It consumes (\w+) facts of the two subsystem controllers`}, []int{consumed}},
+		{sentence{"docs/docs/api-reference/overview.md", `(\w+) published CloudEvents types.*; (\w+) consumed`}, []int{published, consumed}},
+		{sentence{"docs/docs/ecosystem/events-published.md", `The (\w+) CloudEvents types material-flow-control publishes`}, []int{published}},
+		{sentence{"docs/docs/ecosystem/events-published.md", `\n(\w+) CloudEvents 1\.0 types`}, []int{published}},
+		{sentence{"docs/docs/ecosystem/events-published.md", `## The (\w+) types`}, []int{published}},
+		{sentence{"docs/docs/ecosystem/events-consumed.md", `The (\w+) subsystem facts material-flow-control consumes`}, []int{consumed}},
+		{sentence{".claude/rules/integration-events.md", `with the (\w+) published facts`}, []int{published}},
+		{sentence{".claude/rules/integration-events.md", `Published: the (\w+) types`}, []int{published}},
+		{sentence{"docs/adr/0004-consuming-the-subsystem-facts.md", `so (\w+) types are consumed`}, []int{consumed}},
+		{sentence{"internal/adapters/inbound/kafka/topology.go", `The (\w+) consumed CloudEvents types[^:]*: (\w+) from asrs-control, (\w+) from amr-fleet-control`}, []int{consumed, asrs, amr}},
+		{sentence{"internal/adapters/inbound/kafka/asrs.go", `maps the (\w+) consumed asrs-control types`}, []int{asrs}},
+		{sentence{"internal/adapters/inbound/kafka/amr.go", `maps the (\w+) consumed amr-fleet-control types`}, []int{amr}},
+	} {
+		c.s.check(t, c.want...)
+	}
+}
+
+// The text of each receiving operation counts the messages it lists.
+func TestTheMessagesEachConsumingOperationStatesAreTheMessagesItLists(t *testing.T) {
+	spec := loadAsyncAPI(t)
+	for op, re := range map[string]string{"receiveAsrsControlEvents": `^The (\w+) asrs-control facts`, "receiveAmrFleetControlEvents": `^The (\w+) amr-fleet-control facts`} {
+		o, ok := spec.Operations[op]
+		if !ok || o.Action != "receive" {
+			t.Fatalf("operation %s = %+v", op, o)
+		}
+		m := regexp.MustCompile(re).FindStringSubmatch(o.Description)
+		if m == nil || m[1] != word(t, len(o.Messages)) {
+			t.Errorf("%s: %q, but it lists %d messages", op, o.Description, len(o.Messages))
+		}
+	}
+}
+
+// The channel of each source topic lists the messages of its operation, and the published channel the send
+// operations, one for one.
+func TestTheOperationsListTheMessagesOfTheirChannel(t *testing.T) {
+	spec := loadAsyncAPI(t)
+	published, asrs, amr := counts(t)
+	sends := 0
+	for _, o := range spec.Operations {
+		if o.Action == "send" {
+			sends++
+		}
+	}
+	if sends != published {
+		t.Errorf("%d send operations, %d published messages", sends, published)
+	}
+	if got := len(spec.Operations["receiveAsrsControlEvents"].Messages); got != asrs {
+		t.Errorf("receiveAsrsControlEvents lists %d messages, its channel %d", got, asrs)
+	}
+	if got := len(spec.Operations["receiveAmrFleetControlEvents"].Messages); got != amr {
+		t.Errorf("receiveAmrFleetControlEvents lists %d messages, its channel %d", got, amr)
+	}
+}
+
+func TestTheToolAndSkillCountsTheDocsStateAreTheAgentSurfacesCounts(t *testing.T) {
+	var tools []map[string]any
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, "internal/adapters/inbound/mcp/testdata/tool_registry.golden.json")), &tools); err != nil {
+		t.Fatal(err)
+	}
+	skills := len(regexp.MustCompile(`(?m)^\tskill\w+\s+= "[a-z_]+"$`).FindAllString(readRepoFile(t, "internal/adapters/inbound/a2a/skills.go"), -1))
+	for _, c := range []struct {
+		s    sentence
+		want []int
+	}{
+		{sentence{"docs/docs/ecosystem/agents.md", `(\w+) L1 tools and (\w+) L1 skills`}, []int{len(tools), skills}},
+		{sentence{"internal/adapters/inbound/mcp/tools.go", `adds the (\w+) read-only tools`}, []int{len(tools)}},
+		{sentence{"internal/adapters/inbound/a2a/server.go", `its\n// (\w+) skills read`}, []int{skills}},
+		{sentence{"docs/adr/0007-observability-and-the-read-only-agentic-surfaces.md", `(\w+) tools /`}, []int{len(tools)}},
+	} {
+		c.s.check(t, c.want...)
+	}
+}
