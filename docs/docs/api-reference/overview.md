@@ -11,7 +11,7 @@ description: "The interfaces of material-flow-control (REST, Kafka events, MCP, 
 | Interface | Source of truth | Notes |
 | --- | --- | --- |
 | REST (relationship 1) | `apis/openapi.yaml` | The pages under *REST* are generated from the spec with `npm run gen-api-docs material-flow-control`; do not edit them by hand (the `docs-api-drift` CI job fails on a difference). Caller: fulfillment-execution. Rules: [The relationship-1 interface](/docs/ecosystem/relationship-1-rest). |
-| Events | `apis/asyncapi.yaml` | Seven published CloudEvents types ([Events published](/docs/ecosystem/events-published)); ten consumed ([Events consumed](/docs/ecosystem/events-consumed)). |
+| Events | `apis/asyncapi.yaml` | Twelve published CloudEvents types ([Events published](/docs/ecosystem/events-published)); fourteen consumed ([Events consumed](/docs/ecosystem/events-consumed)). |
 | MCP, A2A | the adapters' code | Read-only, authority L1 ([Agents](/docs/ecosystem/agents)). |
 
 ## Endpoints

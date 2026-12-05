@@ -17,7 +17,7 @@ A leg starts only after the previous handoff was confirmed by the subsystem that
    unset (the fleet's consumer checklist, items 1-12).
 2. The inbox claim (`processed_events`, keyed by the CloudEvents id) and every effect commit in ONE unit of work
    under the flow lock.
-3. Ten types are consumed, dispatched on the FULL type; every other type is committed past. A malformed payload is
+3. Ten types were consumed at first (four more arrived with the area restrictions: see the amendment below), dispatched on the FULL type; every other type is committed past. A malformed payload is
    dead-lettered at once; a transient error retries the same message (200 ms to 5 s, 5 attempts) then dead-letters.
 4. Facts are matched by OUR leg reference (`<orderId>.<seq>.<attempt>`), never by the subsystem's id.
 5. The consumed contracts are pinned byte copies of the producers' `develop` (`contracts/`), and every pinned
