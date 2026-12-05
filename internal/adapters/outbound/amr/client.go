@@ -1,5 +1,5 @@
 // Package amr is the amr-fleet-control REST client (relationship 4), proven against the pinned
-// contracts/amr-fleet-control.openapi.yaml (09a8f19).
+// contracts/amr-fleet-control.openapi.yaml (the commit contracts/pinned.json names).
 package amr
 
 import (
