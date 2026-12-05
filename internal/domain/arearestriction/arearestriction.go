@@ -170,6 +170,13 @@ func (s State) CloseKey() string {
 	return "close-area-" + s.RestrictionID + "-" + strconv.Itoa(s.CloseEpisode)
 }
 
+// ClosureID is the id of the producer's closure of the current episode: the restriction id, a dash and the episode
+// (ar-1-1 for the first). A closure the producer saw reopened cannot be requested again under its id, so a new
+// episode asks for a new closure; a retried close keeps its id, and the reopen names the closure of the episode.
+func (s State) ClosureID() string {
+	return s.RestrictionID + "-" + strconv.Itoa(s.CloseEpisode)
+}
+
 // ReopenKey is the idempotency key of the reopen call: a restriction is lifted once, so it carries no episode.
 func (s State) ReopenKey() string { return "reopen-area-" + s.RestrictionID }
 
