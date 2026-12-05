@@ -44,7 +44,7 @@ func newReader(t *testing.T) (*usecases.Reader, *memory.Store) {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	r, st := newReader(t)
-	return &harness{t: t, session: connect(t, inboundmcp.Deps{Reads: r}), store: st}
+	return &harness{t: t, session: connect(t, inboundmcp.Deps{Reads: r, Writes: &writesFake{}}), store: st}
 }
 
 func connect(t *testing.T, deps inboundmcp.Deps) *sdk.ClientSession {

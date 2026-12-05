@@ -170,6 +170,7 @@ func TestTheToolAndSkillCountsTheDocsStateAreTheAgentSurfacesCounts(t *testing.T
 	}{
 		{sentence{"docs/docs/ecosystem/agents.md", `(\w+) L1 tools and (\w+) L1 skills`}, []int{l1, skills}},
 		{sentence{"internal/adapters/inbound/mcp/tools.go", `adds the (\w+) read-only tools`}, []int{l1}},
+		{sentence{"internal/adapters/inbound/mcp/tools_areas.go", `adds the (\w+) authority L3 tools`}, []int{levels["L3"]}},
 		{sentence{"internal/adapters/inbound/a2a/server.go", `its\n// (\w+) skills read`}, []int{skills}},
 		{sentence{"docs/adr/0007-observability-and-the-read-only-agentic-surfaces.md", `(\w+) L1 tools and (\w+) L1 skills`}, []int{l1, skills}},
 	} {

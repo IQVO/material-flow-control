@@ -40,9 +40,12 @@ func TestHealthzIsOpen(t *testing.T) {
 	}
 }
 
-// Both mount points speak Streamable HTTP without credentials, and every tool is read-only.
-func TestRootAndMCPPathsServeTheReadOnlyTools(t *testing.T) {
+// Both mount points speak Streamable HTTP without credentials: the five read tools are read-only and L1, and the two
+// restriction tools are the only ones that are not.
+func TestRootAndMCPPathsServeTheSevenTools(t *testing.T) {
 	srv := newTestServer(t)
+	want := []string{"get_container_track", "get_station", "get_transport", "lift_area_restriction", "list_equipment_units",
+		"list_subsystems", "request_area_restriction"}
 	for _, path := range []string{"/", "/mcp"} {
 		session, err := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil).
 			Connect(context.Background(), &sdk.StreamableClientTransport{Endpoint: srv.URL + path}, nil)
@@ -50,13 +53,20 @@ func TestRootAndMCPPathsServeTheReadOnlyTools(t *testing.T) {
 			t.Fatalf("connect %s: %v", path, err)
 		}
 		tools, err := session.ListTools(context.Background(), nil)
-		if err != nil || len(tools.Tools) != 5 {
-			t.Fatalf("%s: tools = %v (%v), want 5", path, tools, err)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
 		}
+		var names []string
 		for _, tool := range tools.Tools {
-			if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
-				t.Errorf("%s: tool %s is not read-only", path, tool.Name)
+			names = append(names, tool.Name)
+			level, _ := tool.Meta["com.warehouse/authority"].(string)
+			isWrite := tool.Name == "request_area_restriction" || tool.Name == "lift_area_restriction"
+			if isWrite != (level == "L3") || isWrite == tool.Annotations.ReadOnlyHint {
+				t.Errorf("%s: tool %s has authority %q and readOnlyHint %v", path, tool.Name, level, tool.Annotations.ReadOnlyHint)
 			}
+		}
+		if strings.Join(names, ",") != strings.Join(want, ",") {
+			t.Fatalf("%s: tools = %v, want %v", path, names, want)
 		}
 		_ = session.Close()
 	}
