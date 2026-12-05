@@ -80,7 +80,7 @@ func eventsOf[T any](e *env) []T {
 // seen reports whether the inbox already holds the event id (a redelivery would be a no-op).
 func (te *tickEnv) seen(id string) bool {
 	te.t.Helper()
-	fresh, err := te.inbox().Claim(ctx, id, "probe", after(0))
+	fresh, err := te.inbox().Claim(ctx, id, "inbox-check", after(0))
 	if err != nil {
 		te.t.Fatal(err)
 	}
