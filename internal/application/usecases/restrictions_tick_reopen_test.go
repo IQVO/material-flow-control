@@ -181,11 +181,17 @@ func TestAReopenTheProducerHasNoClosureForIsNotAcceptedWhenOurCloseWasNeverAnswe
 	if st.Status != ar.Lifting || st.Reopen.LastOutcome != ar.AnswerRetryable || st.Reopen.LastError != "closure-not-found" || !st.Reopen.AcceptedAt.IsZero() || len(te.lifts()) != 0 {
 		t.Fatalf("state = %+v lifts %v", st, te.lifts())
 	}
-	te.clock.Set(after(70 * time.Second))
+	te.clock.Set(after(65 * time.Second)) // 55 s after the lift: the deadline is not there yet
 	te.amr.Answer(closureNotFound())
 	te.tick()
-	if got := te.stalls(); len(got) != 1 || got[0].Cause != ar.CauseLiftUnconfirmed {
-		t.Fatalf("stalls = %+v", got)
+	if st := te.state("r-1"); st.Status != ar.Lifting || len(te.stalls()) != 0 || len(te.lifts()) != 0 {
+		t.Fatalf("before the deadline: %s stalls %v lifts %v", st.Status, te.stalls(), te.lifts())
+	}
+	te.clock.Set(after(70 * time.Second)) // the lift was asked at 10 s: the deadline is here
+	te.amr.Answer(closureNotFound())
+	te.tick()
+	if st := te.state("r-1"); st.Status != ar.Lifted || len(te.lifts()) != 1 || len(te.stalls()) != 0 {
+		t.Fatalf("at the deadline: %s stalls %v lifts %v", st.Status, te.stalls(), te.lifts())
 	}
 }
 

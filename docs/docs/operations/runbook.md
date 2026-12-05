@@ -137,7 +137,11 @@ period and a new close. A stalled `LIFTING` restriction is not lifted again: the
 would only replay the producer's answer, and a reopening the producer refused for good (`reopen_error`) is not sent
 again. It ends when the area is reopened on the producer's side (its operator, or a repaired link): the fact arrives
 and the restriction is `LIFTED`. If amr-fleet-control no longer holds the closure (it was reopened, or replaced), its
-answer `closure-not-found` ends the restriction at once, but only after it answered this restriction's close.
+answer `closure-not-found` ends the restriction at once when it answered this restriction's close, and in any case once
+`AREA_CLOSE_DEADLINE_SECONDS` have passed since the lift was requested. Before that a restriction whose close was never
+answered is reopened again every `AREA_COMMAND_RETRY_SECONDS`: the close may have reached the producer and still land,
+and the service never lifts a restriction without an answer of the producer or its fact. A lift of a restriction that
+never reached the producer therefore ends by itself at the deadline; it is not a record without an exit.
 
 While a restriction is stalled, nothing else changes: the flow policy still holds legs and refuses requests for the
 area, and the tick keeps calling at `AREA_COMMAND_RETRY_SECONDS` while a call is still due.

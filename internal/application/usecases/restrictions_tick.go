@@ -84,7 +84,7 @@ func (s *Service) callArea(ctx context.Context, st arearestriction.State) areaRe
 		_, err = s.d.Amr.ReopenArea(ctx, st.ReopenKey(), st.Binding.FleetID, st.ClosureID())
 	}
 	outcome, code := areaAnswer(err, closing)
-	if !closing && code == codeClosureNotFound && producerAnswered(st) {
+	if !closing && code == codeClosureNotFound && s.closureGone(st) {
 		return areaResult{closing: false, outcome: arearestriction.AnswerAccepted, reopened: true}
 	}
 	return areaResult{closing: closing, outcome: outcome, code: code}
@@ -109,6 +109,15 @@ func areaAnswer(err error, closing bool) (arearestriction.Outcome, string) {
 		return arearestriction.AnswerFinal, refusal.Code
 	}
 	return arearestriction.AnswerUnreachable, codeUnreachable
+}
+
+// closureGone reports whether the producer's "no such closure" on a reopening means the area is open: it does when it
+// answered a close of this restriction, and, whatever was answered, once the close deadline after the lift request
+// has passed. By then every close that was ever going to be applied has been (a call is bounded by the client's
+// timeout, which the configuration keeps shorter than the deadline), so the producer holds no closure of ours. Before
+// that a close may still land and the next reopen would find it, so the refusal is retried.
+func (s *Service) closureGone(st arearestriction.State) bool {
+	return producerAnswered(st) || !s.now().Before(st.LiftRequestedAt.Add(s.cfg.AreaCloseDeadline))
 }
 
 // producerAnswered reports whether the producer answered a close of this restriction (any answer but silence):

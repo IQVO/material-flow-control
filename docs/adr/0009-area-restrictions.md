@@ -81,6 +81,15 @@ place a person is about to enter.
 - Operations that wait on a person's entry see a restriction's attempts and last error on the record, and a stalled
   restriction as a fact.
 - A lift the producer never confirms is not silent: it is published as a stall with cause `LIFT_UNCONFIRMED`.
+- A reopen the producer answers `closure-not-found` ends a `LIFTING` restriction in one of two cases: our own close
+  was answered (it saw the request, so the closure is gone), or the clock is at or past the lift request plus
+  `AREA_CLOSE_DEADLINE_SECONDS`. Before that, a restriction whose close was never answered keeps being reopened at
+  `AREA_COMMAND_RETRY_SECONDS`: a close that reached the producer but whose answer was lost (or is still in flight) may
+  yet land, and the next reopen then answers `200`. The tick never lifts a restriction without a producer answer or
+  fact. After the deadline every close that was going to be applied has been, because a call ends within
+  `SUBSYSTEM_TIMEOUT_MS`, so the 404 proves the producer holds no closure of ours; the configuration therefore
+  refuses to start with a deadline that is not longer than that timeout. The remaining risk is a request the producer
+  holds back for longer than the deadline.
 - The routes, the facts on the wire, the persistence and the agent tools are recorded by the changes that add them.
 - A `MOVE` into an AS/RS is held while the input port asrs-control recommends lies in the restricted area, even when
   another input port is free: the leg keeps no port, the dispatcher asks for the recommendation again every
