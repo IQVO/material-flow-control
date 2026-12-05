@@ -20,3 +20,15 @@ func (o *Order) CancelForArea(_ time.Time) (Leg, bool) {
 	o.s.CancelRequested = true
 	return cur, true
 }
+
+// RestartClock restarts the leg-timeout clock of the current leg: its UpdatedAt becomes at. It is the one write the
+// end of an area restriction makes to an order whose leg waited in the area, so that the wait is not counted
+// against the leg. An order with no leg left to run (an ended one) is left as it is.
+func (o *Order) RestartClock(at time.Time) {
+	for i := range o.s.Legs {
+		if !o.s.Legs[i].Ended() {
+			o.s.Legs[i].UpdatedAt = at
+			return
+		}
+	}
+}
