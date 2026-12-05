@@ -43,7 +43,7 @@ func newAPI(t *testing.T, opts ...func(*mfchttp.Server)) *api {
 	uow := memory.NewUnitOfWork(s)
 	svc, err := usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: uow, Lock: memory.FlowLock{},
 		Requests: memory.NewRequests(s), Orders: a.orders, Tracks: a.tracks, Stations: memory.NewStations(s),
-		Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s), Commands: memory.NewCommands(s), Inbox: memory.NewInbox(s),
+		Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s), Commands: memory.NewCommands(s), Restrictions: memory.NewRestrictions(s), Inbox: memory.NewInbox(s),
 		Sink: a.events, Asrs: memory.NewAsrs(), Amr: memory.NewAmr(), Clock: clock, IDs: memory.NewIDs("to"),
 		Metrics: &memory.Metrics{}, Kick: &memory.Kicker{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
