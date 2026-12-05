@@ -278,7 +278,7 @@ interactions:
         - { kind: schedule, ref: TickRestrictions, actor: system }
       purpose: "Ask amr-fleet-control to reopen the area of a lifted or revoked restriction."
       criticality: degradable
-      onFailure: "retried every AREA_COMMAND_RETRY_SECONDS until accepted; a refused or late close stalls the restriction"
+      onFailure: "retried every AREA_COMMAND_RETRY_SECONDS until accepted; a refused or late reopening stalls the restriction"
 
   - id: service-publish-area-restricted
     technology: event.publish
