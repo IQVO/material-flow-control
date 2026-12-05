@@ -279,13 +279,14 @@ func seamViolations(f *ast.File, seam string, want []string) []string {
 	return out
 }
 
+// agentDirs are the two directories of a surface, keyed by their role.
+func agentDirs(s agentSurface) map[string]string {
+	return map[string]string{agentAdapter: s.adapterDir, agentCmd: s.cmdDir}
+}
+
 func TestAgentSurfacesExposeOnlyTheirApprovedWrites(t *testing.T) {
 	for _, s := range agentSurfaces {
-		for _, dir := range []string{agentAdapter, agentCmd} {
-			root := s.adapterDir
-			if dir == agentCmd {
-				root = s.cmdDir
-			}
+		for dir, root := range agentDirs(s) {
 			files := goFilesUnder(t, root, false)
 			if len(files) == 0 {
 				t.Fatalf("no %s sources under %s; the sensor is looking in the wrong place", s.name, root)
@@ -421,6 +422,48 @@ func TestAgentSurfaceAllowlistsArePerDirectory(t *testing.T) {
 		got, err := agentSourceViolationsIn(c.surface, c.dir, "fixture.go", c.src)
 		if err != nil || (len(got) != 0) != c.flagged {
 			t.Errorf("%s: flagged=%v want %v (violations %v, err %v)", name, len(got) != 0, c.flagged, got, err)
+		}
+	}
+}
+
+// TestTheApprovedIdentifiersAreExactlyTheListedOnes pins every allowlist of ADR 0010 identifier by identifier: a widened
+// list is a reviewed change of this test, never a silent one.
+func TestTheApprovedIdentifiersAreExactlyTheListedOnes(t *testing.T) {
+	readOnly := map[string][]string{"ports": {}, "usecases": {"NewReader", "ReadDeps", "Reader", "DefaultConfig", "Config", "TransportView", "TrackView",
+		"ErrRequestNotFound", "ErrTrackNotFound", "ErrStationNotFound", "ErrInvalidRequest", "ErrAsrsNotFound", "ErrTransportExpired"},
+		"postgres": {"MigrationsURL", "RunMigrations", "NewReadOnlyPool", "NewRequests", "NewOrders", "NewTracks", "NewStations", "NewCapacities", "NewUnits"},
+		"events":   {}}
+	mcpAdapter := map[string][]string{"ports": {}, "events": {}, "postgres": readOnly["postgres"], "usecases": append(slices.Clone(readOnly["usecases"]),
+		"RestrictionRequest", "RestrictionView", "RestrictionPreview", "ErrInvalidRestriction", "ErrUnknownArea", "ErrAreaAlreadyRestricted",
+		"ErrRestrictionConflict", "ErrRestrictionNotFound")}
+	mcpCmd := map[string][]string{"ports": {}, "events": {"NewSink"}, "usecases": append(slices.Clone(readOnly["usecases"]), "NewService", "Deps"),
+		"postgres": append(slices.Clone(readOnly["postgres"]), "NewPool", "NewUnitOfWork", "NewFlowLock", "NewCommands", "NewProcessedEvents",
+			"NewOutboxRepo", "NewRestrictions")}
+	want := map[string]map[string]map[string][]string{
+		"mcp": {agentAdapter: mcpAdapter, agentCmd: mcpCmd},
+		"a2a": {agentAdapter: readOnly, agentCmd: readOnly},
+	}
+	charters := map[string]string{"mcp": "the mcp surface exposes only the L1 reads and the RestrictionWrites seam (ADR 0010)", "a2a": "the a2a surface is read-only (ADR 0007)"}
+	for _, s := range agentSurfaces {
+		if s.charter != charters[s.name] {
+			t.Errorf("%s: charter %q, want %q", s.name, s.charter, charters[s.name])
+		}
+		for dir, lists := range want[s.name] {
+			for key, wantIdents := range lists {
+				got := slices.Clone(s.allowed[dir][key])
+				slices.Sort(got)
+				wantSorted := slices.Clone(wantIdents)
+				slices.Sort(wantSorted)
+				if !slices.Equal(got, wantSorted) {
+					t.Errorf("%s %s %s: allowed %v, want exactly %v", s.name, dir, key, got, wantSorted)
+				}
+			}
+			if len(s.allowed[dir]) != len(lists) {
+				t.Errorf("%s %s guards %d packages, want %d", s.name, dir, len(s.allowed[dir]), len(lists))
+			}
+		}
+		if dirs := agentDirs(s); len(dirs) != 2 || dirs[agentAdapter] == "" || dirs[agentCmd] == "" || dirs[agentAdapter] == dirs[agentCmd] {
+			t.Errorf("%s: directories %v, want an adapter directory and a cmd directory", s.name, dirs)
 		}
 	}
 }
