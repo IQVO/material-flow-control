@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -149,5 +150,68 @@ func TestAServiceThatCannotBeBuiltIsAnErrorAndNoSeam(t *testing.T) {
 	svc, closeWrites, err := buildWrites(context.Background(), config{DatabaseURL: pgtest.URL(t)}, nil)
 	if err == nil || svc != nil || closeWrites != nil {
 		t.Fatalf("buildWrites without a layout = %v, %v, %v", svc, closeWrites != nil, err)
+	}
+}
+
+// Closing the handler closes both pools: afterwards neither a read nor an approved write can reach the database.
+func TestClosingTheHandlerClosesBothPools(t *testing.T) {
+	url := pgtest.URL(t)
+	cfg := config{DatabaseURL: url, MigrationsURL: url, LayoutFile: areaLayoutFile(t)}
+	l, err := prepare(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads, closeReads, err := buildReads(context.Background(), cfg, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writes, closeWrites, err := buildWrites(context.Background(), cfg, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reads.Subsystems(context.Background()); err != nil {
+		t.Fatalf("a read before the close: %v", err)
+	}
+	if _, err := writes.PreviewRestriction(context.Background(), "RACK_FACE"); err != nil {
+		t.Fatalf("a preview before the close: %v", err)
+	}
+	closeReads()
+	closeWrites()
+	if _, err := reads.Subsystems(context.Background()); err == nil {
+		t.Error("a read after the close succeeded: the read pool is still open")
+	}
+	if _, err := writes.PreviewRestriction(context.Background(), "RACK_FACE"); err == nil {
+		t.Error("a preview after the close succeeded: the write pool is still open")
+	}
+}
+
+// buildHandler's closer closes both pools.
+func TestTheHandlersCloserClosesBothPools(t *testing.T) {
+	url := pgtest.URL(t)
+	handler, closeAll, err := buildHandler(context.Background(), config{DatabaseURL: url, MigrationsURL: url, LayoutFile: areaLayoutFile(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(newRouter(handler, quiet(), "material-flow-control-mcp"))
+	defer srv.Close()
+	session, err := sdk.NewClient(&sdk.Implementation{Name: "it", Version: "0"}, nil).
+		Connect(context.Background(), &sdk.StreamableClientTransport{Endpoint: srv.URL + "/mcp"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Close() }()
+	call := func(name, args string) bool {
+		res, err := session.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: json.RawMessage(args)})
+		return err == nil && !res.IsError
+	}
+	if !call("list_subsystems", `{}`) || !call("request_area_restriction", `{"area":"RACK_FACE","reason":"r","requestedBy":"s"}`) {
+		t.Fatal("a read and a preview must work before the close")
+	}
+	closeAll()
+	if call("list_subsystems", `{}`) {
+		t.Error("a read after the close succeeded: the read pool is still open")
+	}
+	if call("request_area_restriction", `{"area":"RACK_FACE","reason":"r","requestedBy":"s"}`) {
+		t.Error("a preview after the close succeeded: the write pool is still open")
 	}
 }
