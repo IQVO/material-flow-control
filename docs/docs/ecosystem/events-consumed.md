@@ -54,12 +54,12 @@ AsyncAPI example of a consumed type decodes through the production handler.
 
 | Copy | Producer | Pinned commit |
 | --- | --- | --- |
-| `contracts/asrs-control.asyncapi.yaml` | `IQVO/asrs-control` `apis/asyncapi.yaml` | `b23a5a2624e1582101f0e62835547c4806bcfac8` |
-| `contracts/asrs-control.openapi.yaml` | `IQVO/asrs-control` `apis/openapi.yaml` | `b23a5a2624e1582101f0e62835547c4806bcfac8` |
-| `contracts/amr-fleet-control.asyncapi.yaml` | `IQVO/amr-fleet-control` `apis/asyncapi.yaml` | `09a8f1915be5129efbb240dd6730fec640f93635` |
-| `contracts/amr-fleet-control.openapi.yaml` | `IQVO/amr-fleet-control` `apis/openapi.yaml` | `09a8f1915be5129efbb240dd6730fec640f93635` |
+| `contracts/asrs-control.asyncapi.yaml` | `IQVO/asrs-control` `apis/asyncapi.yaml` | `1e8067758e4f3e3f1de9da4905b0a884efa89b7a` |
+| `contracts/asrs-control.openapi.yaml` | `IQVO/asrs-control` `apis/openapi.yaml` | `1e8067758e4f3e3f1de9da4905b0a884efa89b7a` |
+| `contracts/amr-fleet-control.asyncapi.yaml` | `IQVO/amr-fleet-control` `apis/asyncapi.yaml` | `86a142a380fa04bcbdc1bf9d5ad0ab24cac87486` |
+| `contracts/amr-fleet-control.openapi.yaml` | `IQVO/amr-fleet-control` `apis/openapi.yaml` | `86a142a380fa04bcbdc1bf9d5ad0ab24cac87486` |
 
-amr-fleet-control's two contracts were pinned after its plan merged (`09a8f19`). Every pinned example of the five
+amr-fleet-control's two contracts were pinned after its plan merged (now `86a142a`). Every pinned example of the five
 consumed types decodes through the production handler, every field the consumer decodes exists in the pinned schema,
 every field the pinned schema requires is required by the consumer (and every optional one may be absent), and the
 `LegFailed` reasons are the pinned enum. The fixtures in
