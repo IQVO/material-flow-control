@@ -80,6 +80,22 @@ func (r *recorder) OnFleetCapacityChanged(_ context.Context, id, _ string, f fac
 	return r.apply(id, f)
 }
 
+func (r *recorder) OnTrafficAreaClosed(_ context.Context, id, _ string, f facts.TrafficAreaClosed) error {
+	return r.apply(id, f)
+}
+
+func (r *recorder) OnTrafficAreaClosureReverted(_ context.Context, id, _ string, f facts.TrafficAreaClosureReverted) error {
+	return r.apply(id, f)
+}
+
+func (r *recorder) OnTrafficAreaReopened(_ context.Context, id, _ string, f facts.TrafficAreaReopened) error {
+	return r.apply(id, f)
+}
+
+func (r *recorder) OnTrafficAreaClearanceStalled(_ context.Context, id, _ string, f facts.TrafficAreaClearanceStalled) error {
+	return r.apply(id, f)
+}
+
 // event is one structured-mode CloudEvent with data.
 func event(id, typ string, data map[string]any) []byte {
 	b, _ := json.Marshal(map[string]any{"specversion": "1.0", "id": id, "source": "/warehouse/test", "type": typ, "subject": "s",
