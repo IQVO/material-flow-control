@@ -208,9 +208,13 @@ func TestALiftOfALiftingOrLiftedRestrictionChangesNothing(t *testing.T) {
 		t.Fatalf("a second lift wrote the row: version %d", st.Version)
 	}
 	e.lifted("r-1")
+	lifted, _ := e.restrictions().Get(ctx, "r-1")
 	done, err := e.svc.LiftRestriction(ctx, "r-1", "supervisor-3", nil)
 	if err != nil || done.Status != arearestriction.Lifted || done.LiftedBy != "supervisor-2" {
 		t.Fatalf("lift of a lifted restriction = %+v %v", done, err)
+	}
+	if st, _ := e.restrictions().Get(ctx, "r-1"); st.Version != lifted.Version {
+		t.Fatalf("a lift of a lifted restriction wrote the row: version %d, was %d", st.Version, lifted.Version)
 	}
 }
 
@@ -322,12 +326,19 @@ func TestAPreviewOfAFreeAreaListsItsCodesAndCountsTheLegsTheRestrictionWouldTouc
 	}
 }
 
-func TestAPreviewOfARestrictedAreaShowsTheOpenRestriction(t *testing.T) {
+func TestAPreviewOfARestrictedAreaShowsTheOpenRestrictionAndCountsOnlyWhatIsStillToDo(t *testing.T) {
 	e := decantAreaEnv(t)
 	e.mustAccept("rq-1", "TOTE-1", "ST1", pack, tr.PurposeOutbound)
-	e.dispatch()
 	e.mustAccept("rq-2", "TOTE-2", "ST1", pack, tr.PurposeOutbound)
-	// The restriction is saved through the repository: the policy would have cancelled rq-1's leg.
+	e.mustAccept("rq-3", "TOTE-3", "ST1", pack, tr.PurposeOutbound)
+	picked := e.mustAccept("rq-4", "TOTE-4", "ST1", pack, tr.PurposeOutbound)
+	e.dispatch() // four REQUESTED legs
+	e.pickedUp(legRef(picked), "TOTE-4", "ST1")
+	if _, _, err := e.svc.CancelTransport(ctx, "rq-3"); err != nil { // rq-3 is already asked to cancel
+		t.Fatal(err)
+	}
+	e.mustAccept("rq-5", "TOTE-5", "ST1", pack, tr.PurposeOutbound) // PENDING
+	// The restriction is saved through the repository: the policy would have asked rq-1 and rq-2 to cancel.
 	r, _, err := arearestriction.Request("r-1", "PACK-ZONE", []string{pack}, arearestriction.Binding{FleetID: "AMR1", AreaID: "fa-pack"}, "jam", "supervisor-1", nil, t0)
 	if err != nil {
 		t.Fatal(err)
@@ -336,10 +347,109 @@ func TestAPreviewOfARestrictedAreaShowsTheOpenRestriction(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err := e.svc.PreviewRestriction(ctx, "PACK-ZONE")
-	if err != nil || p.Open == nil || p.Open.RestrictionID != "r-1" || p.Open.Status != arearestriction.Requested || p.LegsToCancel != 1 || p.LegsHeld != 1 {
+	if err != nil || p.Open == nil || p.Open.RestrictionID != "r-1" || p.Open.Status != arearestriction.Requested || p.LegsToCancel != 2 || p.LegsHeld != 1 {
 		t.Fatalf("preview = %+v %v", p, err)
 	}
 	if _, err := e.svc.PreviewRestriction(ctx, "NOWHERE"); !errors.Is(err, usecases.ErrUnknownArea) {
 		t.Fatalf("unknown area = %v", err)
+	}
+}
+
+func TestAFleetAreaIdTheAggregateRefusesIsAnInvalidRestriction(t *testing.T) {
+	e := areaEnv(t, area("LONG", tooLong(129), pack))
+	_, err := e.svc.RequestRestriction(ctx, restrictionRequest("r-1", "LONG"))
+	if !errors.Is(err, usecases.ErrInvalidRestriction) || !errors.Is(err, arearestriction.ErrInvalid) {
+		t.Fatalf("err = %v", err)
+	}
+	if e.openRows() != 0 || len(e.events.All()) != 0 {
+		t.Fatal("something was written")
+	}
+}
+
+func TestTheGuardIndexAnswersWhenTheReadMissedAnOpenRestriction(t *testing.T) {
+	k := keyedService(t, nil)
+	if _, err := k.svc.RequestRestriction(ctx, restrictionRequest("r-1", "PACK-ZONE")); err != nil {
+		t.Fatal(err)
+	}
+	k.spy.blindToTheOpenArea = true
+	if _, err := k.svc.RequestRestriction(ctx, restrictionRequest("r-2", "PACK-ZONE")); !errors.Is(err, usecases.ErrAreaAlreadyRestricted) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := memory.NewRestrictions(k.store).Get(ctx, "r-2"); !errors.Is(err, ports.ErrNotFound) {
+		t.Fatalf("the second restriction was written: %v", err)
+	}
+}
+
+func TestAFailedWriteOfALiftLeavesTheRestrictionRequested(t *testing.T) {
+	e := decantAreaEnv(t)
+	e.restrict("r-1", "PACK-ZONE")
+	e.store.FailNext("restrictions")
+	if _, err := e.svc.LiftRestriction(ctx, "r-1", "supervisor-1", nil); !errors.Is(err, memory.ErrInjected) {
+		t.Fatalf("err = %v", err)
+	}
+	if st, _ := e.restrictions().Get(ctx, "r-1"); st.Status != arearestriction.Requested || st.Version != 1 {
+		t.Fatalf("state = %+v", st)
+	}
+}
+
+func TestAOneCharacterNameIsValid(t *testing.T) {
+	e := decantAreaEnv(t)
+	v, err := e.svc.RequestRestriction(ctx, usecases.RestrictionRequest{ID: "i", Area: "PACK-ZONE", Reason: "r", RequestedBy: "s"})
+	if err != nil || v.RestrictionID != "i" || v.Reason != "r" || v.RequestedBy != "s" {
+		t.Fatalf("view = %+v %v", v, err)
+	}
+}
+
+func TestTheViewCarriesEveryFieldOfTheState(t *testing.T) {
+	e := decantAreaEnv(t)
+	e.restrict("r-1", "PACK-ZONE")
+	repo := e.restrictions()
+	st, _ := repo.Get(ctx, "r-1")
+	r := arearestriction.Rehydrate(st)
+	r.BoundStalled(t0.Add(time.Minute))
+	if err := repo.Save(ctx, r.State()); err != nil {
+		t.Fatal(err)
+	}
+	v, _ := e.svc.Restriction(ctx, "r-1")
+	if !v.Stalled || v.Cause != arearestriction.CauseClearanceStalled || !v.StalledAt.Equal(t0.Add(time.Minute)) || v.Status != arearestriction.Requested {
+		t.Fatalf("stalled view = %+v", v)
+	}
+	r.BoundClosed(t0.Add(2 * time.Minute))
+	if _, err := r.Lift("carol", nil, t0.Add(3*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	r.ReopenAnswer(t0.Add(4*time.Minute), arearestriction.AnswerRetryable, "area-not-found")
+	r.ReopenAnswer(t0.Add(5*time.Minute), arearestriction.AnswerUnreachable, "unreachable")
+	r.CloseAnswer(1, t0.Add(30*time.Second), arearestriction.AnswerAccepted, "")
+	if err := repo.Save(ctx, r.State()); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := e.svc.Restriction(ctx, "r-1")
+	want := usecases.RestrictionView{RestrictionID: "r-1", Area: "PACK-ZONE", LocationCodes: []string{pack}, Status: arearestriction.Lifting,
+		Reason: "jam at the decant", RequestedBy: "supervisor-1", LiftedBy: "carol", RequestedAt: t0, ClearedAt: t0.Add(2 * time.Minute),
+		LiftRequestedAt: t0.Add(3 * time.Minute), CloseAttempts: 1, ReopenAttempts: 2, ReopenError: "unreachable"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("view = %+v, want %+v", got, want)
+	}
+}
+
+func TestTheDefaultsOfTheAreaTunablesAreTheDecisionsOfTheADR(t *testing.T) {
+	c := usecases.DefaultConfig()
+	if c.AreaCommandRetry != 5*time.Second || c.AreaCloseDeadline != 60*time.Second {
+		t.Fatalf("config = %+v", c)
+	}
+}
+
+func TestARequestThatCannotReadTheOpenOrdersIsRolledBack(t *testing.T) {
+	k := keyedService(t, nil)
+	k.orders.failOpen = true
+	if _, err := k.svc.RequestRestriction(ctx, restrictionRequest("r-1", "PACK-ZONE")); !errors.Is(err, errBoom) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := memory.NewRestrictions(k.store).Get(ctx, "r-1"); !errors.Is(err, ports.ErrNotFound) {
+		t.Fatalf("the restriction was written: %v", err)
+	}
+	if _, err := k.svc.PreviewRestriction(ctx, "PACK-ZONE"); !errors.Is(err, errBoom) {
+		t.Fatalf("preview = %v", err)
 	}
 }

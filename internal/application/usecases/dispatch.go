@@ -21,6 +21,7 @@ type callResult struct {
 	err      error
 	skip     bool
 	wait     bool
+	hold     bool
 }
 
 // DispatchDue executes the due subsystem commands in Seq order (ADR 0002 decision 4).
@@ -32,15 +33,19 @@ func (s *Service) DispatchDue(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	hold, err := s.areaHold(ctx)
+	if err != nil {
+		return 0, err
+	}
 	for i, c := range cmds {
-		if err := s.dispatch(ctx, c); err != nil {
+		if err := s.dispatch(ctx, c, hold); err != nil {
 			return i, err
 		}
 	}
 	return len(cmds), nil
 }
 
-func (s *Service) dispatch(ctx context.Context, c command.Command) error {
+func (s *Service) dispatch(ctx context.Context, c command.Command, hold *areaHold) error {
 	o, err := s.d.Orders.Get(ctx, c.OrderID)
 	if errors.Is(err, ports.ErrNotFound) {
 		return s.write(ctx, func(ctx context.Context) error { return s.d.Commands.Save(ctx, c.Failed(s.now(), "order not found")) })
@@ -52,15 +57,18 @@ func (s *Service) dispatch(ctx context.Context, c command.Command) error {
 	if !ok {
 		return s.write(ctx, func(ctx context.Context) error { return s.d.Commands.Save(ctx, c.Failed(s.now(), "leg not found")) })
 	}
-	res := s.call(ctx, c, o, leg)
+	res := s.call(ctx, c, o, leg, hold)
 	return s.write(ctx, func(ctx context.Context) error { return s.apply(ctx, c, res) })
 }
 
-func (s *Service) call(ctx context.Context, c command.Command, o *transportorder.Order, leg transportorder.Leg) callResult {
+func (s *Service) call(ctx context.Context, c command.Command, o *transportorder.Order, leg transportorder.Leg, hold *areaHold) callResult {
 	switch c.Kind {
 	case command.RequestLeg:
 		if o.Ended() || leg.Status != transportorder.LegPending {
 			return callResult{skip: true}
+		}
+		if hold.Blocks(leg.From, leg.To) {
+			return callResult{hold: true}
 		}
 		if leg.Subsystem == routing.SubsystemAsrs {
 			req := subsystem.StorageJobRequest{Kind: string(leg.Kind), ContainerID: o.ContainerID(), Reference: leg.Ref}
@@ -70,7 +78,7 @@ func (s *Service) call(ctx context.Context, c command.Command, o *transportorder
 			acc, err := s.d.Asrs.CreateStorageJob(ctx, c.Key, leg.SubsystemID, req)
 			return callResult{accepted: acc, err: err}
 		}
-		return s.callMove(ctx, c, o, leg)
+		return s.callMove(ctx, c, o, leg, hold)
 	case command.CancelLeg:
 		if leg.SubsystemRef == "" {
 			return callResult{wait: leg.Status == transportorder.LegPending, skip: leg.Status != transportorder.LegPending}
@@ -86,10 +94,13 @@ func (s *Service) call(ctx context.Context, c command.Command, o *transportorder
 	}
 }
 
-func (s *Service) callMove(ctx context.Context, c command.Command, o *transportorder.Order, leg transportorder.Leg) callResult {
+func (s *Service) callMove(ctx context.Context, c command.Command, o *transportorder.Order, leg transportorder.Leg, hold *areaHold) callResult {
 	to := leg.To
 	if to.IsZero() {
 		to = s.inputPort(ctx, o.Destination().AsrsID)
+	}
+	if hold.holds(to) { // the leg's From was checked before the call
+		return callResult{hold: true} // no call was made under this key: the port is chosen again at the next attempt
 	}
 	acc, err := s.d.Amr.RequestLeg(ctx, c.Key, leg.SubsystemID, subsystem.LegRequest{ContainerID: o.ContainerID(),
 		From: leg.From.HandoffPointID, To: to.HandoffPointID, Reference: leg.Ref})
@@ -137,10 +148,15 @@ func (s *Service) outcome(f *flow, c command.Command, o *transportorder.Order, r
 		return c.Done(f.now), nil
 	case res.wait:
 		return s.retryOrGiveUp(f, c, o, unreachableReason, "the subsystem id is not known yet")
+	case res.hold:
+		return c.Defer(f.now, s.cfg.AreaCommandRetry, s.cfg.LegRequestDeadline, "the leg's place is in a restricted automation area"), nil
 	case res.err == nil:
 		if c.Kind == command.RequestLeg {
 			_ = o.Requested(c.LegRef, res.accepted.ID, f.now)
 			cancelOrphan(f, c, o)
+			if err := s.cancelIfRestricted(f, o, c.LegRef); err != nil {
+				return c, err
+			}
 		}
 		return c.Done(f.now), nil
 	}

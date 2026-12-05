@@ -68,7 +68,7 @@ type RestrictionView struct {
 }
 
 func restrictionView(s arearestriction.State) RestrictionView {
-	return RestrictionView{RestrictionID: s.RestrictionID, Area: s.Area, LocationCodes: append([]string{}, s.LocationCodes...),
+	return RestrictionView{RestrictionID: s.RestrictionID, Area: s.Area, LocationCodes: s.LocationCodes,
 		Status: s.Status, Stalled: s.Stalled, Cause: s.StallCause, Reason: s.Reason, RequestedBy: s.RequestedBy,
 		LiftedBy: s.LiftedBy, RequestedAt: s.RequestedAt, ClearedAt: s.ClearedAt, LiftRequestedAt: s.LiftRequestedAt,
 		LiftedAt: s.LiftedAt, StalledAt: s.StalledAt, CloseAttempts: s.Close.Count, ReopenAttempts: s.Reopen.Count,
@@ -156,11 +156,10 @@ func (s *Service) LiftRestriction(ctx context.Context, id, requestedBy string, v
 		if err != nil {
 			return err
 		}
-		evs, err := r.Lift(requestedBy, via, f.now)
-		if err != nil {
+		// A lift raises nothing: the fact is published when the producer confirms the reopening.
+		if _, err := r.Lift(requestedBy, via, f.now); err != nil {
 			return fmt.Errorf("%w: %w", ErrInvalidRestriction, err)
 		}
-		f.events = append(f.events, evs...)
 		view = restrictionView(r.State())
 		return f.commit()
 	})

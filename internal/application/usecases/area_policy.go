@@ -1,9 +1,12 @@
 package usecases
 
 import (
+	"context"
+
 	"github.com/IQVO/material-flow-control/internal/application/command"
 	"github.com/IQVO/material-flow-control/internal/domain/layout"
 	"github.com/IQVO/material-flow-control/internal/domain/routing"
+	"github.com/IQVO/material-flow-control/internal/domain/transportorder"
 )
 
 // restrictedAreas names the layout areas with an open restriction (one small query; called under the flow lock).
@@ -24,7 +27,7 @@ func (f *flow) restrictedAreas() (map[string]bool, error) {
 // restricted area cannot avoid it (the port is chosen at presentation): it is refused too, naming the AS/RS.
 func (f *flow) areaRefusal(src, dst layout.Place, plan []routing.LegPlan) (area, code string, err error) {
 	restricted, err := f.restrictedAreas()
-	if err != nil || len(restricted) == 0 {
+	if err != nil {
 		return "", "", err
 	}
 	in := func(p layout.Place) string {
@@ -43,7 +46,7 @@ func (f *flow) areaRefusal(src, dst layout.Place, plan []routing.LegPlan) (area,
 		}
 	}
 	for _, leg := range plan {
-		if leg.Kind == routing.KindRetrieve && leg.From.Kind == layout.PlaceAsrs {
+		if leg.Kind == routing.KindRetrieve {
 			if name := f.outputsInArea(leg.From.AsrsID, in); name != "" {
 				return name, leg.From.Code, nil
 			}
@@ -101,4 +104,57 @@ func (f *flow) restrictArea(a layout.Area) (int, error) {
 		asked++
 	}
 	return asked, nil
+}
+
+// areaHold is the dispatcher's view of the open restrictions: the codes of every place of a restricted area. A
+// nil *areaHold holds nothing (no restriction is open, so no command pays a query).
+type areaHold struct{ codes map[string]bool }
+
+// areaHold lists the open restrictions once per dispatch batch, outside any unit of work.
+func (s *Service) areaHold(ctx context.Context) (*areaHold, error) {
+	open, err := s.d.Restrictions.Open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var h *areaHold
+	for _, st := range open {
+		a, ok := s.l.Area(st.Area)
+		if !ok {
+			continue
+		}
+		if h == nil {
+			h = &areaHold{codes: map[string]bool{}}
+		}
+		for _, p := range a.Places() {
+			h.codes[p.Code] = true
+		}
+	}
+	return h, nil
+}
+
+// Blocks reports whether one of the two ends is a place of a restricted area. It is nil-safe, and a zero place
+// (an end resolved later) never blocks: its code is empty and no area names an empty code.
+func (h *areaHold) Blocks(from, to layout.Place) bool {
+	return h.holds(from) || h.holds(to)
+}
+
+// holds reports whether p is a place of a restricted area; false for a nil hold.
+func (h *areaHold) holds(p layout.Place) bool { return h != nil && h.codes[p.Code] }
+
+// cancelIfRestricted closes the race of a call made outside the lock: a restriction may have committed while the
+// subsystem was accepting the leg. Under the lock it looks at the open restrictions again and, when the leg just
+// accepted lies in one and has not picked up, asks to cancel it. It only enqueues: no call is made here.
+func (s *Service) cancelIfRestricted(f *flow, o *transportorder.Order, ref string) error {
+	cur, _ := o.Current()
+	if cur.Ref != ref {
+		return nil
+	}
+	hold, err := s.areaHold(f.ctx)
+	if err != nil || !hold.Blocks(cur.From, cur.To) {
+		return err
+	}
+	if leg, asked := o.CancelForArea(f.now); asked {
+		f.enqueue(o.ID(), leg.Ref, command.CancelLeg)
+	}
+	return nil
 }
