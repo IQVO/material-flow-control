@@ -34,6 +34,9 @@ func (s *Service) DispatchDue(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if len(cmds) == 0 {
+		return 0, nil
+	}
 	hold, err := s.areaHold(ctx)
 	if err != nil {
 		return 0, err

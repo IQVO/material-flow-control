@@ -132,3 +132,15 @@ func TestTheTickJudgesTheOrderAsItIsUnderTheLockNotAsItWasListed(t *testing.T) {
 		t.Fatalf("transport = %+v", got)
 	}
 }
+
+// The dispatcher polls often: with nothing due it reads nothing of the restrictions.
+func TestAnEmptyBatchReadsNoRestrictions(t *testing.T) {
+	k := keyedService(t, nil)
+	k.spy.reset()
+	if n, err := k.svc.DispatchDue(ctx); n != 0 || err != nil {
+		t.Fatalf("DispatchDue = %d %v", n, err)
+	}
+	if len(k.spy.outside)+len(k.spy.inUnit) != 0 {
+		t.Fatalf("reads: outside %v, in a unit %v", k.spy.outside, k.spy.inUnit)
+	}
+}
