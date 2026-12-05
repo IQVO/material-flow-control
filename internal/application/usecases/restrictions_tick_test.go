@@ -39,7 +39,7 @@ func TestARequestedRestrictionIsClosedOnceUnderItsKeyAndIsDoneWhenAccepted(t *te
 	if n := te.tick(); n != 1 {
 		t.Fatalf("calls = %d", n)
 	}
-	want := closeCall(decantClose, "r-1", "fa-decant")
+	want := closeCall(decantClose, "r-1-1", "fa-decant")
 	if got := te.areaCalls(); len(got) != 1 || got[0] != want {
 		t.Fatalf("calls = %+v, want %+v", got, want)
 	}
@@ -237,7 +237,7 @@ func TestEachOpenRestrictionIsCalledInAreaOrderAndAnsweredOnItsOwn(t *testing.T)
 		t.Fatalf("calls = %d", n)
 	}
 	got := te.areaCalls()
-	if len(got) != 2 || got[0] != closeCall("close-area-r-1-1", "r-1", "fa-decant") || got[1] != closeCall("close-area-r-pack-1", "r-pack", "fa-pack") {
+	if len(got) != 2 || got[0] != closeCall("close-area-r-1-1", "r-1-1", "fa-decant") || got[1] != closeCall("close-area-r-pack-1", "r-pack-1", "fa-pack") {
 		t.Fatalf("calls = %+v", got)
 	}
 	if st := te.state("r-1"); st.Close.LastOutcome != ar.AnswerRetryable || st.Close.LastError != "area-not-found" {
@@ -262,7 +262,7 @@ func TestAReturnedToRequestedRestrictionIsClosedAgainUnderANewKeyAtOnce(t *testi
 		t.Fatalf("calls = %d, want the new close at once", n)
 	}
 	got := te.areaCalls()
-	if len(got) != 2 || got[1] != closeCall("close-area-r-1-2", "r-1", "fa-decant") {
+	if len(got) != 2 || got[1] != closeCall("close-area-r-1-2", "r-1-2", "fa-decant") {
 		t.Fatalf("calls = %+v", got)
 	}
 	if st := te.state("r-1"); st.Close.Count != 2 || st.CloseEpisode != 2 || st.Close.AcceptedAt.IsZero() {

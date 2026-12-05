@@ -79,9 +79,9 @@ func (s *Service) callArea(ctx context.Context, st arearestriction.State) areaRe
 	closing := st.Status == arearestriction.Requested
 	var err error
 	if closing {
-		_, err = s.d.Amr.CloseArea(ctx, st.CloseKey(), st.Binding.FleetID, st.RestrictionID, st.Binding.AreaID, st.Reason)
+		_, err = s.d.Amr.CloseArea(ctx, st.CloseKey(), st.Binding.FleetID, st.ClosureID(), st.Binding.AreaID, st.Reason)
 	} else {
-		_, err = s.d.Amr.ReopenArea(ctx, st.ReopenKey(), st.Binding.FleetID, st.RestrictionID)
+		_, err = s.d.Amr.ReopenArea(ctx, st.ReopenKey(), st.Binding.FleetID, st.ClosureID())
 	}
 	outcome, code := areaAnswer(err, closing)
 	if !closing && code == codeClosureNotFound && producerAnswered(st) {

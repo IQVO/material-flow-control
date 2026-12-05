@@ -21,11 +21,11 @@ type areaCallKind struct {
 
 var bothAreaCalls = []areaCallKind{
 	{"close", func(c *amr.Client, ctx context.Context) error {
-		_, err := c.CloseArea(ctx, "k", "AMR1", "ar-1", "A", "r")
+		_, err := c.CloseArea(ctx, "k", "AMR1", "ar-1-1", "A", "r")
 		return err
 	}},
 	{"reopen", func(c *amr.Client, ctx context.Context) error {
-		_, err := c.ReopenArea(ctx, "k", "AMR1", "ar-1")
+		_, err := c.ReopenArea(ctx, "k", "AMR1", "ar-1-1")
 		return err
 	}},
 }
@@ -160,7 +160,7 @@ func TestTheAreaCallsAskForJSONAndProblemJSON(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		accept = append(accept, r.Header.Get("Accept"))
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"closure_id":"ar-1","status":"OPEN"}`))
+		_, _ = w.Write([]byte(`{"closure_id":"ar-1-1","status":"OPEN"}`))
 	}))
 	defer srv.Close()
 	for _, b := range bothAreaCalls {

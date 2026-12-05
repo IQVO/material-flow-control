@@ -115,8 +115,12 @@ func (a *Asrs) RecommendedInputPort(_ context.Context, asrsID string) (string, e
 	return a.Recommended, a.RecommendErr
 }
 
-// Amr fakes amr-fleet-control: successful legs are leg-1, leg-2, …
-type Amr struct{ script }
+// Amr fakes amr-fleet-control: successful legs are leg-1, leg-2, …. Like the producer, it refuses for good a close
+// under the id of a closure it saw reopened.
+type Amr struct {
+	script
+	reopened map[string]bool
+}
 
 func NewAmr() *Amr { return &Amr{} }
 
@@ -139,7 +143,16 @@ func (a *Amr) CloseArea(_ context.Context, key, fleetID, closureID, areaID, reas
 	if err := a.record(Call{Op: "CloseArea", Key: key, SubsystemID: fleetID, TargetID: areaID, ClosureID: closureID, Reason: reason}); err != nil {
 		return subsystem.Accepted{}, err
 	}
+	if a.wasReopened(closureID) {
+		return subsystem.Accepted{}, &subsystem.Refusal{Status: 400, Code: "invalid-parameter", Detail: "the closure id was used and reopened"}
+	}
 	return subsystem.Accepted{ID: closureID, Status: "CLEARING"}, nil
+}
+
+func (a *Amr) wasReopened(closureID string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.reopened[closureID]
 }
 
 // ReopenArea records the reopening and answers the closure OPEN.
@@ -147,5 +160,11 @@ func (a *Amr) ReopenArea(_ context.Context, key, fleetID, closureID string) (sub
 	if err := a.record(Call{Op: "ReopenArea", Key: key, SubsystemID: fleetID, ClosureID: closureID}); err != nil {
 		return subsystem.Accepted{}, err
 	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.reopened == nil {
+		a.reopened = map[string]bool{}
+	}
+	a.reopened[closureID] = true
 	return subsystem.Accepted{ID: closureID, Status: "OPEN"}, nil
 }

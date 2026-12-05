@@ -36,8 +36,8 @@ Base `AMR_FLEET_CONTROL_URL` (in-cluster `http://amr-fleet-control.warehouse-sys
 | --- | --- | --- |
 | `REQUEST_LEG` MOVE | `POST /fleets/{fleetId}/legs` `{container_id, from_handoff_point_id, to_handoff_point_id, reference?}` (`reference` omitted when empty) | `202` `Leg` (`leg_id`) |
 | `CANCEL_LEG` | `POST /fleets/{fleetId}/legs/{legId}/cancellation` | `200` / `202` |
-| close an area (a person wants to enter) | `POST /fleets/{fleetId}/area-closures` `{closure_id, area_id, reason}`, `Idempotency-Key: close-area-<restriction id>-<close episode>`; `closure_id` is this context's restriction id | `202` `AreaClosure` (`CLEARING`, then `CLOSED`; `closure_id`) |
-| reopen the area | `POST /fleets/{fleetId}/area-closures/{closureId}/reopening`, no body, `Idempotency-Key: reopen-area-<restriction id>` | `200` `AreaClosure` (`OPEN`; also for a closure already `OPEN`) |
+| close an area (a person wants to enter) | `POST /fleets/{fleetId}/area-closures` `{closure_id, area_id, reason}`, `Idempotency-Key: close-area-<restriction id>-<close episode>`; `closure_id` is `<restriction id>-<close episode>` (`ar-1-1`), so a closure that was reopened is never asked for again | `202` `AreaClosure` (`CLEARING`, then `CLOSED`; `closure_id`) |
+| reopen the area | `POST /fleets/{fleetId}/area-closures/{closureId}/reopening` (the closure id of the accepted episode), no body, `Idempotency-Key: reopen-area-<restriction id>` | `200` `AreaClosure` (`OPEN`; also for a closure already `OPEN`) |
 
 The two area calls are sent by the restriction tick outside any unit of work (ADR 0009), retried every
 `AREA_COMMAND_RETRY_SECONDS` until accepted. Their refusals are RETRYABLE at the client, except `invalid-parameter` and `bad-request` (400, FINAL): `area-already-closing` (409,

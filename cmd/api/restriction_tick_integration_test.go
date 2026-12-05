@@ -38,7 +38,7 @@ func TestTheWiredProcessRunsTheRestrictionTick(t *testing.T) {
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusAccepted)
-		_ = json.NewEncoder(w).Encode(map[string]any{"closure_id": "r-1", "area_id": "fa-decant", "status": "CLEARING"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"closure_id": "r-1-1", "area_id": "fa-decant", "status": "CLEARING"})
 	}))
 	t.Cleanup(producer.Close)
 	layoutFile := filepath.Join(t.TempDir(), "flow-layout.yaml")
@@ -83,7 +83,7 @@ func TestTheWiredProcessRunsTheRestrictionTick(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	if len(got) != 1 || got[0].Path != "/fleets/AMR1/area-closures" || got[0].Key != "close-area-r-1-1" ||
-		got[0].Body["closure_id"] != "r-1" || got[0].Body["area_id"] != "fa-decant" || got[0].Body["reason"] != "jam" {
+		got[0].Body["closure_id"] != "r-1-1" || got[0].Body["area_id"] != "fa-decant" || got[0].Body["reason"] != "jam" {
 		t.Fatalf("producer saw %+v", got)
 	}
 }

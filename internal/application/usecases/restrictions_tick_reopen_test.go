@@ -13,7 +13,7 @@ import (
 
 const reopenKey = "reopen-area-r-1"
 
-var reopenCall = memory.Call{Op: "ReopenArea", Key: reopenKey, SubsystemID: "AMR1", ClosureID: "r-1"}
+var reopenCall = memory.Call{Op: "ReopenArea", Key: reopenKey, SubsystemID: "AMR1", ClosureID: "r-1-1"}
 
 // liftingEnv is an env whose restriction r-1 on the decant area had its close accepted at t0 and was lifted at
 // t0 + 10 s, the clock being there.

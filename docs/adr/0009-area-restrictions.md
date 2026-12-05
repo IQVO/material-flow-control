@@ -31,10 +31,14 @@ place a person is about to enter.
    cancellation (`CancelRequested` and a `CANCEL_LEG` command, so its transport ends `CANCELLED`). A leg that picked up
    runs to completion. amr-fleet-control decides nothing about containers.
 4. The close and the reopen are sent by the tick, not through the command outbox: every outbox command is keyed by an
-   order and a leg, and an area command has neither. The producer dedupes by closure id, and `closure_id` is the
-   `restriction_id`, under a stable `Idempotency-Key`: `close-area-<restriction_id>-<close episode>` and
-   `reopen-area-<restriction_id>`. A crash between the decision and the call loses nothing (the next tick sends it)
-   and every attempt is recorded on the restriction. The flow lock is never held across the HTTP call. This is the one
+   order and a leg, and an area command has neither. The producer dedupes by closure id, and the `closure_id` of a
+   close is `<restriction_id>-<close episode>` (`ar-1-1` for the first episode of `ar-1`), under a stable
+   `Idempotency-Key`: `close-area-<restriction_id>-<close episode>` and `reopen-area-<restriction_id>`. A closure
+   the producer saw reopened cannot be requested again under its id (it answers `400 invalid-parameter`, final), so
+   every episode asks for its own closure; a retry within one episode keeps its key and its closure id, and the reopen
+   names the closure id of the episode that was accepted. A crash between the decision and the call loses nothing
+   (the next tick sends it) and every
+   attempt is recorded on the restriction. The flow lock is never held across the HTTP call. This is the one
    deliberate exception to "no subsystem call outside the dispatcher", and these are its reasons.
 5. The close episode starts at 1. Every return from `CLEARED` to `REQUESTED` (the bound area reverted, or it was
    reopened by someone else's command) starts a new episode: the close attempt is reset (accepted time, final refusal,

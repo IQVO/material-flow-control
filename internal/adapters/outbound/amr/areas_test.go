@@ -38,27 +38,27 @@ func areaServer(t *testing.T, status *int, answer *string) (*amr.Client, *[]area
 }
 
 func TestCloseAreaPostsTheClosureUnderItsKeyAndAnswersTheClosure(t *testing.T) {
-	status, answer := http.StatusAccepted, `{"closure_id":"ar-1","area_id":"RACK_FACE","status":"CLEARING"}`
+	status, answer := http.StatusAccepted, `{"closure_id":"ar-1-1","area_id":"RACK_FACE","status":"CLEARING"}`
 	c, calls := areaServer(t, &status, &answer)
-	acc, err := c.CloseArea(context.Background(), "close-area-ar-1", "AMR1", "ar-1", "RACK_FACE", "maintenance")
-	if err != nil || acc != (subsystem.Accepted{ID: "ar-1", Status: "CLEARING"}) {
+	acc, err := c.CloseArea(context.Background(), "close-area-ar-1-1", "AMR1", "ar-1-1", "RACK_FACE", "maintenance")
+	if err != nil || acc != (subsystem.Accepted{ID: "ar-1-1", Status: "CLEARING"}) {
 		t.Fatalf("accepted = %+v %v", acc, err)
 	}
-	want := areaCall{Method: http.MethodPost, URI: "/fleets/AMR1/area-closures", Key: "close-area-ar-1",
-		ContentType: "application/json", HasContentType: true, Body: `{"closure_id":"ar-1","area_id":"RACK_FACE","reason":"maintenance"}`}
+	want := areaCall{Method: http.MethodPost, URI: "/fleets/AMR1/area-closures", Key: "close-area-ar-1-1",
+		ContentType: "application/json", HasContentType: true, Body: `{"closure_id":"ar-1-1","area_id":"RACK_FACE","reason":"maintenance"}`}
 	if len(*calls) != 1 || (*calls)[0] != want {
 		t.Fatalf("call = %+v, want %+v", *calls, want)
 	}
 }
 
 func TestReopenAreaPostsTheReopeningWithoutABodyAndAnswersTheClosure(t *testing.T) {
-	status, answer := http.StatusOK, `{"closure_id":"ar-1","area_id":"RACK_FACE","status":"OPEN"}`
+	status, answer := http.StatusOK, `{"closure_id":"ar-1-1","area_id":"RACK_FACE","status":"OPEN"}`
 	c, calls := areaServer(t, &status, &answer)
-	acc, err := c.ReopenArea(context.Background(), "reopen-area-ar-1", "AMR1", "ar-1")
-	if err != nil || acc != (subsystem.Accepted{ID: "ar-1", Status: "OPEN"}) {
+	acc, err := c.ReopenArea(context.Background(), "reopen-area-ar-1", "AMR1", "ar-1-1")
+	if err != nil || acc != (subsystem.Accepted{ID: "ar-1-1", Status: "OPEN"}) {
 		t.Fatalf("accepted = %+v %v", acc, err)
 	}
-	want := areaCall{Method: http.MethodPost, URI: "/fleets/AMR1/area-closures/ar-1/reopening", Key: "reopen-area-ar-1"}
+	want := areaCall{Method: http.MethodPost, URI: "/fleets/AMR1/area-closures/ar-1-1/reopening", Key: "reopen-area-ar-1"}
 	if len(*calls) != 1 || (*calls)[0] != want {
 		t.Fatalf("call = %+v, want %+v", *calls, want)
 	}
@@ -100,8 +100,8 @@ func TestEveryProblemOfTheAreaClosureRoutesCarriesItsStatusCodeAndClass(t *testi
 		status, answer := tc.status, `{"status":`+strconv.Itoa(tc.status)+`,"code":"`+tc.code+`","detail":"d"}`
 		c, _ := areaServer(t, &status, &answer)
 		for name, call := range map[string]func() error{
-			"close":  func() error { _, err := c.CloseArea(context.Background(), "k", "AMR1", "ar-1", "A", "r"); return err },
-			"reopen": func() error { _, err := c.ReopenArea(context.Background(), "k", "AMR1", "ar-1"); return err },
+			"close":  func() error { _, err := c.CloseArea(context.Background(), "k", "AMR1", "ar-1-1", "A", "r"); return err },
+			"reopen": func() error { _, err := c.ReopenArea(context.Background(), "k", "AMR1", "ar-1-1"); return err },
 		} {
 			err := call()
 			var r *subsystem.Refusal
@@ -119,12 +119,12 @@ func TestEveryProblemOfTheAreaClosureRoutesCarriesItsStatusCodeAndClass(t *testi
 func TestAServerFaultOnTheAreaClosureRoutesIsUnreachable(t *testing.T) {
 	status, answer := http.StatusInternalServerError, ``
 	c, _ := areaServer(t, &status, &answer)
-	_, err := c.CloseArea(context.Background(), "k", "AMR1", "ar-1", "A", "r")
+	_, err := c.CloseArea(context.Background(), "k", "AMR1", "ar-1-1", "A", "r")
 	if want := "subsystem unreachable: POST /fleets/AMR1/area-closures answered 500"; !errors.Is(err, subsystem.ErrUnreachable) || err.Error() != want {
 		t.Fatalf("close = %v, want %q", err, want)
 	}
-	_, err = c.ReopenArea(context.Background(), "k", "AMR1", "ar-1")
-	if want := "subsystem unreachable: POST /fleets/AMR1/area-closures/ar-1/reopening answered 500"; !errors.Is(err, subsystem.ErrUnreachable) || err.Error() != want {
+	_, err = c.ReopenArea(context.Background(), "k", "AMR1", "ar-1-1")
+	if want := "subsystem unreachable: POST /fleets/AMR1/area-closures/ar-1-1/reopening answered 500"; !errors.Is(err, subsystem.ErrUnreachable) || err.Error() != want {
 		t.Fatalf("reopen = %v, want %q", err, want)
 	}
 }
@@ -133,12 +133,12 @@ func TestASuccessWithoutAClosureIdIsUnreachableNotAnAcceptance(t *testing.T) {
 	for _, answer := range []string{`{"area_id":"A","status":"CLEARING"}`, `{"closure_id":"","status":"OPEN"}`, ``} {
 		status := http.StatusOK
 		c, _ := areaServer(t, &status, &answer)
-		acc, err := c.CloseArea(context.Background(), "k", "AMR1", "ar-1", "A", "r")
+		acc, err := c.CloseArea(context.Background(), "k", "AMR1", "ar-1-1", "A", "r")
 		if want := "subsystem unreachable: /fleets/AMR1/area-closures answered no id"; !errors.Is(err, subsystem.ErrUnreachable) || err.Error() != want || acc != (subsystem.Accepted{}) {
 			t.Fatalf("close %q = %+v %v, want %q", answer, acc, err, want)
 		}
-		acc, err = c.ReopenArea(context.Background(), "k", "AMR1", "ar-1")
-		if want := "subsystem unreachable: /fleets/AMR1/area-closures/ar-1/reopening answered no id"; !errors.Is(err, subsystem.ErrUnreachable) || err.Error() != want || acc != (subsystem.Accepted{}) {
+		acc, err = c.ReopenArea(context.Background(), "k", "AMR1", "ar-1-1")
+		if want := "subsystem unreachable: /fleets/AMR1/area-closures/ar-1-1/reopening answered no id"; !errors.Is(err, subsystem.ErrUnreachable) || err.Error() != want || acc != (subsystem.Accepted{}) {
 			t.Fatalf("reopen %q = %+v %v, want %q", answer, acc, err, want)
 		}
 	}
@@ -148,8 +148,8 @@ func TestASuccessWithoutAClosureIdIsUnreachableNotAnAcceptance(t *testing.T) {
 func TestAnEmptyReasonIsSentAsAnEmptyString(t *testing.T) {
 	status, answer := http.StatusBadRequest, `{"status":400,"code":"invalid-parameter","detail":"reason"}`
 	c, calls := areaServer(t, &status, &answer)
-	_, _ = c.CloseArea(context.Background(), "k", "AMR1", "ar-1", "A", "")
-	if want := `{"closure_id":"ar-1","area_id":"A","reason":""}`; len(*calls) != 1 || (*calls)[0].Body != want {
+	_, _ = c.CloseArea(context.Background(), "k", "AMR1", "ar-1-1", "A", "")
+	if want := `{"closure_id":"ar-1-1","area_id":"A","reason":""}`; len(*calls) != 1 || (*calls)[0].Body != want {
 		t.Fatalf("calls = %+v, want body %s", *calls, want)
 	}
 }
@@ -158,7 +158,7 @@ func TestAnEmptyReasonIsSentAsAnEmptyString(t *testing.T) {
 func TestAClosureProblemThatNamesOnlyItsTypeIsClassedByTheSlug(t *testing.T) {
 	status, answer := http.StatusNotFound, `{"type":"https://errors.amr-fleet-control.warehouse-systems.dev/closure-not-found","status":404}`
 	c, _ := areaServer(t, &status, &answer)
-	_, err := c.ReopenArea(context.Background(), "k", "AMR1", "ar-1")
+	_, err := c.ReopenArea(context.Background(), "k", "AMR1", "ar-1-1")
 	var r *subsystem.Refusal
 	if !errors.As(err, &r) || *r != (subsystem.Refusal{Status: 404, Code: "closure-not-found", Retryable: true}) {
 		t.Fatalf("reopen = %v", err)
@@ -167,18 +167,18 @@ func TestAClosureProblemThatNamesOnlyItsTypeIsClassedByTheSlug(t *testing.T) {
 
 // The memory double answers what the real client answers for the producer's success answers.
 func TestTheMemoryDoubleAnswersLikeTheRealClient(t *testing.T) {
-	status, answer := http.StatusAccepted, `{"closure_id":"ar-1","area_id":"RACK_FACE","status":"CLEARING"}`
+	status, answer := http.StatusAccepted, `{"closure_id":"ar-1-1","area_id":"RACK_FACE","status":"CLEARING"}`
 	real, _ := areaServer(t, &status, &answer)
 	for name, c := range map[string]ports.AmrClient{"real": real, "memory": memory.NewAmr()} {
-		acc, err := c.CloseArea(context.Background(), "k", "AMR1", "ar-1", "RACK_FACE", "maintenance")
-		if err != nil || acc != (subsystem.Accepted{ID: "ar-1", Status: "CLEARING"}) {
+		acc, err := c.CloseArea(context.Background(), "k", "AMR1", "ar-1-1", "RACK_FACE", "maintenance")
+		if err != nil || acc != (subsystem.Accepted{ID: "ar-1-1", Status: "CLEARING"}) {
 			t.Fatalf("%s close = %+v %v", name, acc, err)
 		}
 	}
-	status, answer = http.StatusOK, `{"closure_id":"ar-1","area_id":"RACK_FACE","status":"OPEN"}`
+	status, answer = http.StatusOK, `{"closure_id":"ar-1-1","area_id":"RACK_FACE","status":"OPEN"}`
 	for name, c := range map[string]ports.AmrClient{"real": real, "memory": memory.NewAmr()} {
-		acc, err := c.ReopenArea(context.Background(), "k", "AMR1", "ar-1")
-		if err != nil || acc != (subsystem.Accepted{ID: "ar-1", Status: "OPEN"}) {
+		acc, err := c.ReopenArea(context.Background(), "k", "AMR1", "ar-1-1")
+		if err != nil || acc != (subsystem.Accepted{ID: "ar-1-1", Status: "OPEN"}) {
 			t.Fatalf("%s reopen = %+v %v", name, acc, err)
 		}
 	}

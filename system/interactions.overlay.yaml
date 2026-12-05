@@ -260,7 +260,7 @@ interactions:
       useCase: Service
       triggers:
         - { kind: schedule, ref: TickRestrictions, actor: system }
-      purpose: "Ask amr-fleet-control to close one traffic area while a person is to enter it (the restriction id is the closure id)."
+      purpose: "Ask amr-fleet-control to close one traffic area while a person is to enter it (the closure id is the restriction id and the close episode)."
       criticality: degradable
       onFailure: "retried every AREA_COMMAND_RETRY_SECONDS until accepted; a refused or late close stalls the restriction"
   - id: tick-call-amr-reopen-area
