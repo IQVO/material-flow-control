@@ -54,8 +54,8 @@ AsyncAPI example of a consumed type decodes through the production handler.
 
 | Copy | Producer | Pinned commit |
 | --- | --- | --- |
-| `contracts/asrs-control.asyncapi.yaml` | `IQVO/asrs-control` `apis/asyncapi.yaml` | `1e8067758e4f3e3f1de9da4905b0a884efa89b7a` |
-| `contracts/asrs-control.openapi.yaml` | `IQVO/asrs-control` `apis/openapi.yaml` | `1e8067758e4f3e3f1de9da4905b0a884efa89b7a` |
+| `contracts/asrs-control.asyncapi.yaml` | `IQVO/asrs-control` `apis/asyncapi.yaml` | `f1ce670ac48426fb94467cc18e0ced6ff88c6f38` |
+| `contracts/asrs-control.openapi.yaml` | `IQVO/asrs-control` `apis/openapi.yaml` | `f1ce670ac48426fb94467cc18e0ced6ff88c6f38` |
 | `contracts/amr-fleet-control.asyncapi.yaml` | `IQVO/amr-fleet-control` `apis/asyncapi.yaml` | `86a142a380fa04bcbdc1bf9d5ad0ab24cac87486` |
 | `contracts/amr-fleet-control.openapi.yaml` | `IQVO/amr-fleet-control` `apis/openapi.yaml` | `86a142a380fa04bcbdc1bf9d5ad0ab24cac87486` |
 
