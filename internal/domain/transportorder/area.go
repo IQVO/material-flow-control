@@ -1,0 +1,21 @@
+package transportorder
+
+import "time"
+
+// CancelForArea asks the subsystem to cancel the current leg because automation must leave an area (an area
+// restriction): only a leg the subsystem accepted (REQUESTED or ASSIGNED) that has not picked up. RequestCancel's
+// AS/RS output-port rule does not apply: the container already stands inside the area. It reports the leg to
+// cancel; false when there is nothing to cancel (ended, already asked, or the leg is in another state). The
+// leg's UpdatedAt is not touched: the leg-timeout clock is not restarted. The time is part of the signature every
+// order command has; nothing of it is stored.
+func (o *Order) CancelForArea(_ time.Time) (Leg, bool) {
+	if o.Ended() || o.s.CancelRequested {
+		return Leg{}, false
+	}
+	cur, _ := o.Current()
+	if cur.Status != LegRequested && cur.Status != LegAssigned {
+		return Leg{}, false
+	}
+	o.s.CancelRequested = true
+	return cur, true
+}
