@@ -73,6 +73,13 @@ func (c Command) Retry(now time.Time, initial, maxDelay time.Duration, errText s
 	return c
 }
 
+// Defer postpones a command without a call: the next attempt is due after interval and the retry window starts
+// again at now, so a long deferral never expires the command. Attempts is unchanged (no call was made).
+func (c Command) Defer(now time.Time, interval, window time.Duration, reason string) Command {
+	c.NextAttemptAt, c.Deadline, c.LastError = now.Add(interval), now.Add(window), reason
+	return c
+}
+
 // Expired reports a command whose retry window is over.
 func (c Command) Expired(now time.Time) bool { return !now.Before(c.Deadline) }
 

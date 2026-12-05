@@ -120,6 +120,25 @@ func commandRoundTrip(t *testing.T, r repos) any {
 	return []any{first, later, fmt.Sprint(answer.Key, found, err), stored, storedFound, storedErr}
 }
 
+func deferredCommands(t *testing.T, r repos) any {
+	ok(t, r.commands.Enqueue(bg, fullCommand()))
+	first := must(r.commands.Due(bg, t0, 10))(t)
+	ok(t, r.commands.Save(bg, first[0].Defer(t0.Add(time.Hour), 5*time.Second, 7*time.Minute, "held")))
+	early := must(r.commands.Due(bg, t0.Add(time.Hour+4*time.Second), 10))(t)
+	later := must(r.commands.Due(bg, t0.Add(time.Hour+5*time.Second), 10))(t)
+	return []any{first[0].Deadline, early, later}
+}
+
+func TestADeferredCommandKeepsItsRenewedDeadlineAndItsSpacing(t *testing.T) {
+	c := fullCommand()
+	c.Seq = 1
+	deferred := c.Defer(t0.Add(time.Hour), 5*time.Second, 7*time.Minute, "held")
+	if deferred.Deadline.Equal(c.Deadline) {
+		t.Fatal("the fixture's deadline must differ from the renewed one")
+	}
+	oracle(t, "deferred command", []any{c.Deadline, []command.Command(nil), []command.Command{deferred}}, deferredCommands)
+}
+
 func TestCommandsAndAnswersKeepEveryField(t *testing.T) {
 	c := fullCommand()
 	c.Seq = 1

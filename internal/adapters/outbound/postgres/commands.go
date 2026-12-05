@@ -57,7 +57,8 @@ func (r *Commands) Due(ctx context.Context, now time.Time, limit int) ([]command
 
 func (r *Commands) Save(ctx context.Context, c command.Command) error {
 	_, err := queryFor(ctx, r.pool).Exec(ctx, `UPDATE subsystem_commands SET status = $2, attempts = $3, next_attempt_at = $4,
-		last_error = $5 WHERE command_id = $1`, c.ID, string(c.Status), c.Attempts, c.NextAttemptAt.UTC(), c.LastError)
+		last_error = $5, deadline = $6 WHERE command_id = $1`, c.ID, string(c.Status), c.Attempts, c.NextAttemptAt.UTC(), c.LastError,
+		c.Deadline.UTC())
 	if err != nil {
 		return fmt.Errorf("save subsystem command: %w", err)
 	}
