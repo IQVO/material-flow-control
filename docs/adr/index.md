@@ -17,3 +17,4 @@ slug: /
 | [0007](0007-observability-and-the-read-only-agentic-surfaces.md) | Observability and the read-only agentic surfaces | Accepted |
 | [0008](0008-retention-of-the-operational-tables.md) | Retention of the operational tables | Accepted |
 | [0009](0009-area-restrictions.md) | Area restrictions | Accepted |
+| [0010](0010-the-l3-restriction-tools.md) | The L3 restriction tools | Accepted |

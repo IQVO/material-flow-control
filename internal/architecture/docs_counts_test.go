@@ -144,20 +144,34 @@ func TestTheOperationsListTheMessagesOfTheirChannel(t *testing.T) {
 	}
 }
 
-func TestTheToolAndSkillCountsTheDocsStateAreTheAgentSurfacesCounts(t *testing.T) {
-	var tools []map[string]any
+// toolsByAuthority counts the registry golden's tools per declared authority level.
+func toolsByAuthority(t *testing.T) map[string]int {
+	t.Helper()
+	var tools []struct {
+		Meta map[string]string `yaml:"_meta"`
+	}
 	if err := yaml.Unmarshal([]byte(readRepoFile(t, "internal/adapters/inbound/mcp/testdata/tool_registry.golden.json")), &tools); err != nil {
 		t.Fatal(err)
 	}
+	out := map[string]int{}
+	for _, tool := range tools {
+		out[tool.Meta["com.warehouse/authority"]]++
+	}
+	return out
+}
+
+func TestTheToolAndSkillCountsTheDocsStateAreTheAgentSurfacesCounts(t *testing.T) {
+	levels := toolsByAuthority(t)
+	l1 := levels["L1"]
 	skills := len(regexp.MustCompile(`(?m)^\tskill\w+\s+= "[a-z_]+"$`).FindAllString(readRepoFile(t, "internal/adapters/inbound/a2a/skills.go"), -1))
 	for _, c := range []struct {
 		s    sentence
 		want []int
 	}{
-		{sentence{"docs/docs/ecosystem/agents.md", `(\w+) L1 tools and (\w+) L1 skills`}, []int{len(tools), skills}},
-		{sentence{"internal/adapters/inbound/mcp/tools.go", `adds the (\w+) read-only tools`}, []int{len(tools)}},
+		{sentence{"docs/docs/ecosystem/agents.md", `(\w+) L1 tools and (\w+) L1 skills`}, []int{l1, skills}},
+		{sentence{"internal/adapters/inbound/mcp/tools.go", `adds the (\w+) read-only tools`}, []int{l1}},
 		{sentence{"internal/adapters/inbound/a2a/server.go", `its\n// (\w+) skills read`}, []int{skills}},
-		{sentence{"docs/adr/0007-observability-and-the-read-only-agentic-surfaces.md", `(\w+) tools /`}, []int{len(tools)}},
+		{sentence{"docs/adr/0007-observability-and-the-read-only-agentic-surfaces.md", `(\w+) L1 tools and (\w+) L1 skills`}, []int{l1, skills}},
 	} {
 		c.s.check(t, c.want...)
 	}
