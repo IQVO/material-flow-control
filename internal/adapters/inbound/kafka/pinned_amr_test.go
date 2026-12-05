@@ -7,7 +7,8 @@ import (
 
 func TestEveryPinnedAmrExampleOfAConsumedTypeIsApplied(t *testing.T) {
 	seen := replay(t, pinned(t, "amr-fleet-control.asyncapi.yaml"), AmrHandlers(&recorder{}))
-	for _, typ := range []string{TypeLegAssigned, TypeContainerPickedUp, TypeLegCompleted, TypeLegFailed, TypeFleetCapacityChanged} {
+	for _, typ := range []string{TypeLegAssigned, TypeContainerPickedUp, TypeLegCompleted, TypeLegFailed, TypeFleetCapacityChanged,
+		TypeTrafficAreaClosed, TypeTrafficAreaClosureReverted, TypeTrafficAreaReopened, TypeTrafficAreaClearanceStalled} {
 		if seen[typ] == 0 {
 			t.Fatalf("the pinned contract has no example of %s", typ)
 		}
@@ -17,7 +18,9 @@ func TestEveryPinnedAmrExampleOfAConsumedTypeIsApplied(t *testing.T) {
 func TestEveryAmrFieldWeDecodeExistsInThePinnedSchema(t *testing.T) {
 	doc := pinned(t, "amr-fleet-control.asyncapi.yaml")
 	cases := map[string]any{"LegAssignedEvent": legAssignedData{}, "ContainerPickedUpEvent": containerPickedUpData{},
-		"LegCompletedEvent": legCompletedData{}, "LegFailedEvent": legFailedData{}, "FleetCapacityChangedEvent": fleetCapacityData{}}
+		"LegCompletedEvent": legCompletedData{}, "LegFailedEvent": legFailedData{}, "FleetCapacityChangedEvent": fleetCapacityData{},
+		"TrafficAreaClosedEvent": trafficAreaClosedData{}, "TrafficAreaClosureRevertedEvent": trafficAreaClosureRevertedData{},
+		"TrafficAreaReopenedEvent": trafficAreaReopenedData{}, "TrafficAreaClearanceStalledEvent": trafficAreaClearanceStalledData{}}
 	for schema, payload := range cases {
 		have := dataFields(t, doc, schema)
 		for _, f := range jsonFields(payload) {

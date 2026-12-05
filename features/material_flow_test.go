@@ -44,7 +44,7 @@ func (w *world) layout() error {
 	w.events, w.orders, w.errs = memory.NewEvents(s), memory.NewOrders(s), map[string]error{}
 	w.svc, err = usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: memory.NewUnitOfWork(s), Lock: memory.FlowLock{},
 		Requests: memory.NewRequests(s), Orders: w.orders, Tracks: memory.NewTracks(s), Stations: memory.NewStations(s),
-		Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s), Commands: memory.NewCommands(s), Inbox: memory.NewInbox(s),
+		Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s), Commands: memory.NewCommands(s), Restrictions: memory.NewRestrictions(s), Inbox: memory.NewInbox(s),
 		Sink: w.events, Asrs: memory.NewAsrs(), Amr: memory.NewAmr(), Clock: memory.NewClock(t0), IDs: memory.NewIDs("b"),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	return err

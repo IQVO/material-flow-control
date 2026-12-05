@@ -55,6 +55,13 @@ func examples(doc map[string]any) []map[string]any {
 // replay feeds every example of a handled type through the production handler and returns the handled types.
 func replay(t *testing.T, doc map[string]any, handlers map[string]HandlerFunc) map[string]int {
 	t.Helper()
+	return replayUnder(t, context.Background(), doc, handlers, func(*recorder) {})
+}
+
+// replayUnder is replay with the context the messages are handled under; after each example check sees the recorder
+// that applied it.
+func replayUnder(t *testing.T, ctx context.Context, doc map[string]any, handlers map[string]HandlerFunc, check func(*recorder)) map[string]int {
+	t.Helper()
 	seen := map[string]int{}
 	for _, p := range examples(doc) {
 		typ, _ := p["type"].(string)
@@ -67,9 +74,10 @@ func replay(t *testing.T, doc map[string]any, handlers map[string]HandlerFunc) m
 		}
 		r := &recorder{}
 		c := testConsumer(rebind(handlers, r))
-		if err := c.HandleMessage(context.Background(), b); err != nil || r.count() != 1 {
+		if err := c.HandleMessage(ctx, b); err != nil || r.count() != 1 {
 			t.Fatalf("example of %s: err %v, applied %d", typ, err, r.count())
 		}
+		check(r)
 		seen[typ]++
 	}
 	return seen

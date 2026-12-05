@@ -8,7 +8,7 @@ description: "Relationships 4 and 5: the REST calls material-flow-control makes 
 # The subsystem interfaces (relationships 4 and 5)
 
 Relationships 4 and 5 use the same shape as relationship 1 (`202` + progress on events, `422` refused at once, a
-`.../cancellation` sub-resource, every POST idempotent, snake_case). Only the dispatcher calls them, outside any
+`.../cancellation` sub-resource, every POST idempotent, snake_case). Only the dispatcher calls them (except the area close and reopen, which the restriction tick sends), outside any
 transaction, with the command's `Idempotency-Key` (the leg reference based); clients live in
 `internal/adapters/outbound/asrs`, `internal/adapters/outbound/amr` and the shared `subsystemhttp`.
 
@@ -30,15 +30,25 @@ RETRYABLE refusals (retried under the same key): `unknown-container`, `container
 ## amr-fleet-control (relationship 4)
 
 Base `AMR_FLEET_CONTROL_URL` (in-cluster `http://amr-fleet-control.warehouse-systems.svc.cluster.local`), contract:
-`contracts/amr-fleet-control.openapi.yaml`, pinned from `IQVO/amr-fleet-control` `develop` at `09a8f19`.
+`contracts/amr-fleet-control.openapi.yaml`, pinned at the v0.1.2 release of `IQVO/amr-fleet-control` (commit `7459780` on `main`, whose tree equals `develop`, which the pin gate compares).
 
 | Command | Call | Success |
 | --- | --- | --- |
 | `REQUEST_LEG` MOVE | `POST /fleets/{fleetId}/legs` `{container_id, from_handoff_point_id, to_handoff_point_id, reference?}` (`reference` omitted when empty) | `202` `Leg` (`leg_id`) |
 | `CANCEL_LEG` | `POST /fleets/{fleetId}/legs/{legId}/cancellation` | `200` / `202` |
+| close an area (a person wants to enter) | `POST /fleets/{fleetId}/area-closures` `{closure_id, area_id, reason}`, `Idempotency-Key: close-area-<restriction id>-<close episode>`; `closure_id` is `<restriction id>-<close episode>` (`ar-1-1`), so a closure that was reopened is never asked for again | `202` `AreaClosure` (`CLEARING`, then `CLOSED`; `closure_id`) |
+| reopen the area | `POST /fleets/{fleetId}/area-closures/{closureId}/reopening` (the closure id of the accepted episode), no body, `Idempotency-Key: reopen-area-<restriction id>` | `200` `AreaClosure` (`OPEN`; also for a closure already `OPEN`) |
+
+The two area calls are sent by the restriction tick outside any unit of work (ADR 0009), retried every
+`AREA_COMMAND_RETRY_SECONDS` until accepted. Their refusals are RETRYABLE at the client, except `invalid-parameter` and `bad-request` (400, FINAL): `area-already-closing` (409,
+another closure holds the area; the tick classifies it as closing), `area-not-found` (422, the area is absent from the
+running map version) and `closure-not-found` (404; a reopening counts as accepted only after this context's own request
+for that closure id was answered). `invalid-parameter` (400: a closure id another area holds, a reopened id replayed,
+a blank or over-long reason) is FINAL.
 
 RETRYABLE refusals: `handoff-unreachable`, `container-busy`, `fleet-unavailable`, `leg-not-cancellable`, `leg-ended`,
-`unknown-handoff-point`, `fleet-not-found`, `robot-not-found` (plan 03 ruling P3-R13). A test holds `amr.Retryable`
+`unknown-handoff-point`, `fleet-not-found`, `robot-not-found` (plan 03 ruling P3-R13), and the area closure answers
+`area-already-closing`, `area-not-found`, `closure-not-found`, and `area-closed` (a leg request into a closing area). A test holds `amr.Retryable`
 equal to the RETRYABLE list of the pinned OpenAPI's `info.description`.
 
 ## How an answer is classified (decision D14)

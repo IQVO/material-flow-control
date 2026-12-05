@@ -9,10 +9,11 @@ import (
 	"github.com/IQVO/material-flow-control/internal/domain/transportorder"
 )
 
-// stale reports an order whose current leg, accepted by its subsystem, showed no progress for timeout.
-func stale(o *transportorder.Order, now time.Time, timeout time.Duration) bool {
+// stale reports an order whose current leg, accepted by its subsystem, showed no progress for timeout. A leg
+// with an end in a restricted automation area is never stale: the restriction explains the standstill.
+func stale(o *transportorder.Order, now time.Time, timeout time.Duration, hold *areaHold) bool {
 	cur, ok := o.Current()
-	if !ok {
+	if !ok || hold.Blocks(cur.From, cur.To) {
 		return false
 	}
 	switch cur.Status {
@@ -30,13 +31,17 @@ func (s *Service) Tick(ctx context.Context) (int, error) {
 	}
 	now, n := s.now(), 0
 	for _, o := range open {
-		if !stale(o, now, s.cfg.LegTimeout) {
+		if !stale(o, now, s.cfg.LegTimeout, nil) { // a cheap filter: the restrictions are read under the lock
 			continue
 		}
 		err := s.write(ctx, func(ctx context.Context) error {
 			f := s.newFlow(ctx)
 			fresh, err := f.orderByID(o.ID())
-			if err != nil || !stale(fresh, f.now, s.cfg.LegTimeout) {
+			if err != nil {
+				return err
+			}
+			held, err := s.areaHold(ctx) // the restrictions as they are now, once per stale order
+			if err != nil || !stale(fresh, f.now, s.cfg.LegTimeout, held) {
 				return err
 			}
 			if err := timeOut(f, fresh); err != nil {

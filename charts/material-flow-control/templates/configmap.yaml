@@ -27,6 +27,8 @@ data:
   LEG_RETRY_LIMIT: {{ .Values.config.legRetryLimit | quote }}
   LEG_REQUEST_DEADLINE_SECONDS: {{ .Values.config.legRequestDeadlineSeconds | quote }}
   LEG_TIMEOUT_SECONDS: {{ .Values.config.legTimeoutSeconds | quote }}
+  AREA_COMMAND_RETRY_SECONDS: {{ .Values.config.areaCommandRetrySeconds | quote }}
+  AREA_CLOSE_DEADLINE_SECONDS: {{ .Values.config.areaCloseDeadlineSeconds | quote }}
   DISPATCH_POLL_MS: {{ .Values.config.dispatchPollMs | quote }}
   TICK_INTERVAL_MS: {{ .Values.config.tickIntervalMs | quote }}
   ORDER_RETENTION_HOURS: {{ .Values.config.orderRetentionHours | quote }}

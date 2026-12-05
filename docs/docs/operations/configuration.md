@@ -36,6 +36,8 @@ are trimmed of surrounding spaces; an empty value counts as unset.
 | `LEG_RETRY_LIMIT` | `2` | New leg attempts per order after a retryable AMR `LegFailed` (decision D13). Non-negative: `0` means never retry. |
 | `LEG_REQUEST_DEADLINE_SECONDS` | `300` | How long a leg request is retried under one Idempotency-Key before the transport fails `SUBSYSTEM_FAULT`. Positive integer. |
 | `LEG_TIMEOUT_SECONDS` | `900` | A leg the subsystem accepted with no progress fact for this long fails the transport `TIMEOUT`. Positive integer. |
+| `AREA_COMMAND_RETRY_SECONDS` | `5` | The spacing of the calls that close and reopen an automation area and of the re-check of a held leg: a leg whose place is in a restricted area is looked at again after this long. Positive integer. |
+| `AREA_CLOSE_DEADLINE_SECONDS` | `60` | How long a restriction with no accepted close may stay `REQUESTED` before it is stalled, and how long after a lift request a reopen the producer has no closure for is taken as done. Positive integer, and longer than `SUBSYSTEM_TIMEOUT_MS` (in seconds): the service does not start otherwise. |
 | `ORDER_RETENTION_HOURS` | `720` | How long an ended transport order (with its legs) is kept ([ADR 0008](/docs/adr/0008-retention-of-the-operational-tables)); request records are never purged, and after the window the id answers `410 transport-request-expired`. At least `24`, the idempotency window a WES retries in: a smaller value is a boot error. |
 | `CONTAINER_MOVE_RETENTION_HOURS` | `720` | How long a container move is kept; a container's latest 20 moves (the track view) are always kept. Positive integer. |
 | `COMMAND_RETENTION_HOURS` | `720` | How long a `DONE` or `FAILED` subsystem command is kept (`PENDING` ones are never purged). Positive integer. |
@@ -96,6 +98,7 @@ refuse a `default_transaction_read_only` startup parameter, so none is needed).
 | `stations[]` | `stationId`, optional `locationCode`, `handoffPointId`, `bufferLimit` (at least 1) |
 | `handoffs[]` | `locationCode`, `handoffPointId`, `kind` `DECANT`, `PACK`, `DOCK`, `FORWARD` or `OTHER` |
 | `clarificationPoints[]` | `locationCode`, `handoffPointId`; at least one |
+| `areas[]` | optional automation areas (below): `name`, `locationCodes[]`, `amr` (`fleetId`, `areaId`) |
 
 AS/RS and port ids must equal asrs-control's layout; handoff point ids must be amr-fleet-control map nodes. The three
 files change together. An unknown key, an empty file (`layout is empty`) and an id or location code with
@@ -135,6 +138,39 @@ clarificationPoints:
 
 The example codes (`WH1-GTP-ST1`, `WH1-RCV-DEC1`, ...) are example data; a deployed layout uses the site's real
 facility-layout location codes.
+
+**Automation areas** (`areas[]`, optional): a named group of this layout's places bound to one area of the AMR
+fleet's map. A layout without the block has no automation areas; one with it declares each area as:
+
+```yaml
+areas:
+  - name: RACK_FACE
+    locationCodes: [WH1-AUTO-ASRS-ASRS1-01-00-OUT1, WH1-AUTO-ASRS-ASRS1-02-00-OUT2]
+    amr: {fleetId: AMR1, areaId: RACK_FACE}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `name` | The area's name, unique in the layout: 1 to 128 characters without control characters, no surrounding whitespace. |
+| `locationCodes[]` | At least one location code of this layout; a station is found by its `stationId` or its `locationCode`, which is one place. |
+| `amr.fleetId` | The layout's `fleet.fleetId`. |
+| `amr.areaId` | An area of amr-fleet-control's map, bound by one area of the layout. |
+
+The rules are checked at boot, in this order, and each is a boot error naming the file and the entry (the area,
+once it has a name): a blank `name`; a `name` with surrounding whitespace; a `name` over 128 characters or with a
+control character; a duplicate `name`; no `locationCodes`; a `locationCode` with surrounding whitespace; a
+`locationCode` that is no place of this layout; a place in two areas (the same area may name a station by both its
+ids); a blank `amr.areaId`; an `amr.areaId` with surrounding whitespace; an `amr.areaId` bound by two areas; an `amr.fleetId` other than `fleet.fleetId`. A misspelt
+key inside the block is a decode error naming the file, as everywhere else in the file.
+
+The area restriction routes and the four traffic-area facts of amr-fleet-control act only on the areas declared here,
+bound to the AMR fleet's area ids: with no `areas:` block (the example layout and the chart's default layout carry
+none) every `POST /area-restrictions` answers `422 unknown-area` and every traffic-area fact is skipped.
+
+While an area is restricted, a transport request to or from a place of it is refused. A pick from an AS/RS is refused
+only when every one of its output ports lies in a restricted area (the port is chosen when the container is
+presented): leave at least one output port of each AS/RS outside the areas that may be restricted, or a restriction
+stops every pick from it.
 
 **Station buffer limits are configured here** ([ADR 0001](/docs/adr/0001-material-flow-control-bounded-context),
 decision 4): `stations[].bufferLimit` is this context's configuration, not a facility-layout attribute. Changing a

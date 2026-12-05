@@ -6,7 +6,8 @@
 # asrs-control and amr-fleet-control REST (relationship 5 and 4, ADR 0005), one
 # interaction per distinct producer operation. No outbound mcp / a2a: cmd/mcp and
 # cmd/a2a are read-only (authority L1) and offer no write tool or skill, so no
-# event.publish interaction has an mcp / a2a trigger.
+# transport or capacity event.publish interaction has an mcp / a2a trigger. The area restriction facts are
+# raised by REST routes and, once the agent write tools exist, by their MCP tools (ADR 0009).
 # Use cases: internal/application/usecases declares ONE application service
 # (type Service, plus the read-only type Reader); every use case is a method of
 # Service, so `Service` is the only valid useCase name and the entry point is
@@ -246,9 +247,216 @@ interactions:
       purpose: "Ask amr-fleet-control to cancel the leg of a cancelled or timed-out transport (CANCEL_LEG command)."
       criticality: degradable
       onFailure: "cancellation retried, then given up: the transport keeps its current outcome"
+  - id: tick-call-amr-close-area
+    technology: rest
+    operation:
+      asset: amr-fleet-control/openapi
+      id: requestAreaClosure
+      effect: write
+      rest: { method: POST, path: "/fleets/{fleetId}/area-closures" }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: schedule, ref: TickRestrictions, actor: system }
+      purpose: "Ask amr-fleet-control to close one traffic area while a person is to enter it (the closure id is the restriction id and the close episode)."
+      criticality: degradable
+      onFailure: "retried every AREA_COMMAND_RETRY_SECONDS until accepted; a refused or late close stalls the restriction"
+  - id: tick-call-amr-reopen-area
+    technology: rest
+    operation:
+      asset: amr-fleet-control/openapi
+      id: reopenAreaClosure
+      effect: write
+      rest: { method: POST, path: "/fleets/{fleetId}/area-closures/{closureId}/reopening" }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: schedule, ref: TickRestrictions, actor: system }
+      purpose: "Ask amr-fleet-control to reopen the area of a lifted or revoked restriction."
+      criticality: degradable
+      onFailure: "retried every AREA_COMMAND_RETRY_SECONDS until accepted; a refused or late reopening stalls the restriction"
 
-  # Analytics copies: warehouse.material-flow-control.analytics carries the same 7 types (events/sink.go, TopicAnalytics),
+  - id: service-publish-area-restricted
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishAreaRestricted
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.arearestriction.AreaRestricted }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: requestAreaRestriction, actor: human:supervisor }
+        - { kind: api, via: mcp, ref: request_area_restriction, actor: agent:warehouse-ops-agent }
+      purpose: "Tell fulfillment-execution that automation is to be kept out of the area, so it plans no work there."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-area-cleared-for-entry
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishAreaClearedForEntry
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.arearestriction.AreaClearedForEntry }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed, actor: system }
+      purpose: "Tell fulfillment-execution that the fleet controller holds no reservation in the area and sends no robot there, so a person may enter."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-area-entry-revoked
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishAreaEntryRevoked
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.arearestriction.AreaEntryRevoked }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened, actor: system }
+      purpose: "Tell anyone who was told the area was clear that it is no longer closed."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-area-restriction-stalled
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishAreaRestrictionStalled
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.arearestriction.AreaRestrictionStalled }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened, actor: system }
+        - { kind: schedule, ref: TickRestrictions, actor: system }
+      purpose: "Raise a restriction that made no progress so a person looks at it."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-area-restriction-lifted
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: publishAreaRestrictionLifted
+      effect: write
+      event: { channel: warehouse.material-flow-control.events, type: com.warehouse.wes.material-flow-control.arearestriction.AreaRestrictionLifted }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: liftAreaRestriction, actor: human:supervisor }
+        - { kind: api, via: mcp, ref: lift_area_restriction, actor: agent:warehouse-ops-agent }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened, actor: system }
+      purpose: "Tell fulfillment-execution that the area is open to automation again."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # Analytics copies: warehouse.material-flow-control.analytics carries the same 12 types (events/sink.go, TopicAnalytics),
   # but apis/asyncapi.yaml v0.1.1 declares NO operation on that channel (spec gap), so `id` is null.
+  - id: service-publish-area-restricted-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event: { channel: warehouse.material-flow-control.analytics, type: com.warehouse.wes.material-flow-control.arearestriction.AreaRestricted }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: requestAreaRestriction, actor: human:supervisor }
+        - { kind: api, via: mcp, ref: request_area_restriction, actor: agent:warehouse-ops-agent }
+      purpose: "Analytics copy of AreaRestricted for the reports read model and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-area-cleared-for-entry-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event: { channel: warehouse.material-flow-control.analytics, type: com.warehouse.wes.material-flow-control.arearestriction.AreaClearedForEntry }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed, actor: system }
+      purpose: "Analytics copy of AreaClearedForEntry for the reports read model and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-area-entry-revoked-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event: { channel: warehouse.material-flow-control.analytics, type: com.warehouse.wes.material-flow-control.arearestriction.AreaEntryRevoked }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened, actor: system }
+      purpose: "Analytics copy of AreaEntryRevoked for the reports read model and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-area-restriction-stalled-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event: { channel: warehouse.material-flow-control.analytics, type: com.warehouse.wes.material-flow-control.arearestriction.AreaRestrictionStalled }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted, actor: system }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened, actor: system }
+        - { kind: schedule, ref: TickRestrictions, actor: system }
+      purpose: "Analytics copy of AreaRestrictionStalled for the reports read model and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: service-publish-area-restriction-lifted-analytics
+    technology: event.publish
+    operation:
+      asset: material-flow-control/asyncapi
+      id: null
+      effect: write
+      event: { channel: warehouse.material-flow-control.analytics, type: com.warehouse.wes.material-flow-control.arearestriction.AreaRestrictionLifted }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: liftAreaRestriction, actor: human:supervisor }
+        - { kind: api, via: mcp, ref: lift_area_restriction, actor: agent:warehouse-ops-agent }
+        - { kind: event, ref: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened, actor: system }
+      purpose: "Analytics copy of AreaRestrictionLifted for the reports read model and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
   - id: service-publish-transport-rejected-analytics
     technology: event.publish
     operation:
@@ -575,6 +783,50 @@ subscriptions:
       process: subsystem-capacity-view
       useCases: [Service]
       purpose: "Refresh the AMR fleet capacity snapshot republished as SubsystemCapacityChanged for kind AMR_FLEET."
+  - id: consume-amr-fleet-control-traffic-area-closed
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed] }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCases: [Service]
+      purpose: "Clear the restriction of the bound area for entry when amr-fleet-control reports the area closed and clear."
+  - id: consume-amr-fleet-control-traffic-area-closure-reverted
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted] }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCases: [Service]
+      purpose: "Revoke the entry clearance of the bound area when amr-fleet-control reports the closure reverted, so the area is closed again."
+  - id: consume-amr-fleet-control-traffic-area-reopened
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened] }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCases: [Service]
+      purpose: "Lift a lifting restriction when amr-fleet-control reports the area reopened, and close the area again when it was reopened under a restriction that is still in force."
+  - id: consume-amr-fleet-control-traffic-area-clearance-stalled
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClearanceStalled] }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCases: [Service]
+      purpose: "Stall the restriction of the bound area when amr-fleet-control reports that robots do not leave it."
 
 # The analytics twin of every event (channel warehouse.material-flow-control.analytics) IS written by the same
 # outbox transaction (internal/adapters/outbound/events/sink.go: TopicAnalytics, both streams per occurrence), but

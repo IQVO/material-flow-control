@@ -13,7 +13,7 @@ const (
 	AmrTopic  = "warehouse.amr-fleet-control.events"
 )
 
-// The ten consumed CloudEvents types (Global Constraints). Every other type on the two topics is committed past.
+// The fourteen consumed CloudEvents types (Global Constraints): five from asrs-control, nine from amr-fleet-control. Every other type on the two topics is committed past.
 const (
 	TypeContainerStored       = "com.warehouse.wes.asrs-control.storagejob.ContainerStored"
 	TypeContainerPresented    = "com.warehouse.wes.asrs-control.storagejob.ContainerPresentedAtPort"
@@ -25,6 +25,11 @@ const (
 	TypeLegCompleted          = "com.warehouse.wes.amr-fleet-control.mission.LegCompleted"
 	TypeLegFailed             = "com.warehouse.wes.amr-fleet-control.mission.LegFailed"
 	TypeFleetCapacityChanged  = "com.warehouse.wes.amr-fleet-control.fleet.FleetCapacityChanged"
+
+	TypeTrafficAreaClosed           = "com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed"
+	TypeTrafficAreaClosureReverted  = "com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted"
+	TypeTrafficAreaReopened         = "com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened"
+	TypeTrafficAreaClearanceStalled = "com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClearanceStalled"
 )
 
 // Facts is the use-case side of the consumers (usecases.Service). Each method claims the CloudEvents id in the
@@ -40,6 +45,10 @@ type Facts interface {
 	OnLegCompleted(ctx context.Context, eventID, eventType string, f facts.LegCompleted) error
 	OnLegFailed(ctx context.Context, eventID, eventType string, f facts.LegFailed) error
 	OnFleetCapacityChanged(ctx context.Context, eventID, eventType string, f facts.FleetCapacity) error
+	OnTrafficAreaClosed(ctx context.Context, eventID, eventType string, f facts.TrafficAreaClosed) error
+	OnTrafficAreaClosureReverted(ctx context.Context, eventID, eventType string, f facts.TrafficAreaClosureReverted) error
+	OnTrafficAreaReopened(ctx context.Context, eventID, eventType string, f facts.TrafficAreaReopened) error
+	OnTrafficAreaClearanceStalled(ctx context.Context, eventID, eventType string, f facts.TrafficAreaClearanceStalled) error
 }
 
 // NewAsrsConsumer reads warehouse.asrs-control.events under groupID (MFC_ASRS_CONSUMER_GROUP).

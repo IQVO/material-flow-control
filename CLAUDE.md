@@ -32,7 +32,9 @@ dispatcher, the outbox relay), `cmd/mcp` (read-only MCP on :8090), `cmd/a2a` (re
    This repo's own rules: (a) no equipment vocabulary (robot, node, shuttle, aisle, rack position, storage job,
    leg) in the relationship-1 REST bodies or the published events; (b) a leg starts only after the previous
    leg's handoff fact, and facts are matched by OUR leg reference, never by a subsystem id (ADR 0002); (c) no REST
-   call to a subsystem inside a unit of work: enqueue a `subsystem_commands` row, the dispatcher calls; (d) every
+   call to a subsystem inside a unit of work: enqueue a `subsystem_commands` row, the dispatcher calls; the one
+   exception is the area close and reopen, which the tick sends outside any unit of work under a stable key (ADR
+   0009); (d) every
    write unit of work takes the flow lock first; (e) the four transport rejections are replay class OUTCOME;
    (f) Kafka consumers: FetchMessage + commit after handling, inbox claim in the same unit of work, DLQ, groups
    from env; (g) one replica of `cmd/api`; `cmd/mcp` and `cmd/a2a` are read-only (authority L1).
@@ -64,6 +66,7 @@ make harness-test # unit-test the agent hooks
 are required; optional: `MIGRATIONS_DATABASE_URL`, `ADDR` (`:8080`), `LOG_LEVEL`, `MFC_ASRS_CONSUMER_GROUP`,
 `MFC_AMR_CONSUMER_GROUP`, `OUTBOX_INTERVAL_MS`, `OUTBOX_BATCH`, `OUTBOX_MAX_ATTEMPTS`, `DISPATCH_POLL_MS`,
 `TICK_INTERVAL_MS`, `SUBSYSTEM_TIMEOUT_MS`, `LEG_RETRY_LIMIT`, `LEG_REQUEST_DEADLINE_SECONDS`, `LEG_TIMEOUT_SECONDS`,
+`AREA_COMMAND_RETRY_SECONDS`, `AREA_CLOSE_DEADLINE_SECONDS`,
 `ORDER_RETENTION_HOURS`, `CONTAINER_MOVE_RETENTION_HOURS`, `COMMAND_RETENTION_HOURS`, `OUTBOX_RETENTION_HOURS`, `PURGE_BATCH`,
 `OTEL_EXPORTER_OTLP_ENDPOINT` (empty = telemetry off), `OTEL_SERVICE_NAME`, `SERVICE_VERSION`,
 `ENVIRONMENT` (telemetry's `deployment.environment.name`; the chart sets it).

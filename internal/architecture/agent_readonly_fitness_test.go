@@ -87,9 +87,9 @@ var agentForbiddenImports = map[string]string{
 	"/internal/adapters/inbound/kafka":          "the subsystem fact consumers: only cmd/api consumes",
 	"/internal/adapters/outbound/outbox":        "the outbox relay: a read-only surface never publishes",
 	"/internal/adapters/outbound/events":        "the event sink: a read-only surface never appends an event",
-	"/internal/adapters/outbound/asrs":          "the asrs-control client: only the cmd/api dispatcher calls a subsystem",
-	"/internal/adapters/outbound/amr":           "the amr-fleet-control client: only the cmd/api dispatcher calls a subsystem",
-	"/internal/adapters/outbound/subsystemhttp": "the subsystem REST transport: only the cmd/api dispatcher calls a subsystem",
+	"/internal/adapters/outbound/asrs":          "the asrs-control client: only cmd/api calls a subsystem (its dispatcher and its restriction tick)",
+	"/internal/adapters/outbound/amr":           "the amr-fleet-control client: only cmd/api calls a subsystem (its dispatcher and its restriction tick)",
+	"/internal/adapters/outbound/subsystemhttp": "the subsystem REST transport: only cmd/api calls a subsystem (its dispatcher and its restriction tick)",
 	"/internal/adapters/outbound/memory":        "the in-memory test doubles (real Postgres only at runtime)",
 	"/internal/adapters/inbound/http":           "the REST adapter (the inbound adapters are siblings)",
 }

@@ -1,0 +1,70 @@
+---
+id: get-area-restriction
+title: "Read an area restriction"
+description: "The restriction's status (`REQUESTED`, `CLEARED`, `LIFTING`, `LIFTED`), whether it is stalled and why, and its attempts. `close_error` and `reopen_error` carry the stable code the AMR fleet answered with (or `unreachable`), absent once the call was accepted. A lifted restriction stays readable."
+sidebar_label: "Read an area restriction"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "get api-method"
+info_path: docs/api-reference/rest/material-flow-control
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Read an area restriction"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/area-restrictions/{restrictionId}"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+The restriction's status (`REQUESTED`, `CLEARED`, `LIFTING`, `LIFTED`), whether it is stalled and why, and its attempts. `close_error` and `reopen_error` carry the stable code the AMR fleet answered with (or `unreachable`), absent once the call was accepted. A lifted restriction stays readable.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./get-area-restriction.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./get-area-restriction.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./get-area-restriction.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      
