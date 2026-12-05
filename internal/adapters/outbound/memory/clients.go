@@ -18,6 +18,8 @@ type Call struct {
 	TargetID    string
 	PortID      string
 	ContainerID string
+	ClosureID   string
+	Reason      string
 }
 
 type script struct {
@@ -130,4 +132,20 @@ func (a *Amr) CancelLeg(_ context.Context, key, fleetID, legID string) (subsyste
 		return subsystem.Accepted{}, err
 	}
 	return subsystem.Accepted{ID: legID, Status: "CANCEL_REQUESTED"}, nil
+}
+
+// CloseArea records the closure and answers it CLEARING under the caller's closure id.
+func (a *Amr) CloseArea(_ context.Context, key, fleetID, closureID, areaID, reason string) (subsystem.Accepted, error) {
+	if err := a.record(Call{Op: "CloseArea", Key: key, SubsystemID: fleetID, TargetID: areaID, ClosureID: closureID, Reason: reason}); err != nil {
+		return subsystem.Accepted{}, err
+	}
+	return subsystem.Accepted{ID: closureID, Status: "CLEARING"}, nil
+}
+
+// ReopenArea records the reopening and answers the closure OPEN.
+func (a *Amr) ReopenArea(_ context.Context, key, fleetID, closureID string) (subsystem.Accepted, error) {
+	if err := a.record(Call{Op: "ReopenArea", Key: key, SubsystemID: fleetID, ClosureID: closureID}); err != nil {
+		return subsystem.Accepted{}, err
+	}
+	return subsystem.Accepted{ID: closureID, Status: "OPEN"}, nil
 }

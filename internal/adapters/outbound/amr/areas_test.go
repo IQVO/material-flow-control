@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/amr"
+	"github.com/IQVO/material-flow-control/internal/adapters/outbound/memory"
+	"github.com/IQVO/material-flow-control/internal/application/ports"
 	"github.com/IQVO/material-flow-control/internal/application/subsystem"
 )
 
@@ -160,5 +162,24 @@ func TestAClosureProblemThatNamesOnlyItsTypeIsClassedByTheSlug(t *testing.T) {
 	var r *subsystem.Refusal
 	if !errors.As(err, &r) || *r != (subsystem.Refusal{Status: 404, Code: "closure-not-found", Retryable: true}) {
 		t.Fatalf("reopen = %v", err)
+	}
+}
+
+// The memory double answers what the real client answers for the producer's success answers.
+func TestTheMemoryDoubleAnswersLikeTheRealClient(t *testing.T) {
+	status, answer := http.StatusAccepted, `{"closure_id":"ar-1","area_id":"RACK_FACE","status":"CLEARING"}`
+	real, _ := areaServer(t, &status, &answer)
+	for name, c := range map[string]ports.AmrClient{"real": real, "memory": memory.NewAmr()} {
+		acc, err := c.CloseArea(context.Background(), "k", "AMR1", "ar-1", "RACK_FACE", "maintenance")
+		if err != nil || acc != (subsystem.Accepted{ID: "ar-1", Status: "CLEARING"}) {
+			t.Fatalf("%s close = %+v %v", name, acc, err)
+		}
+	}
+	status, answer = http.StatusOK, `{"closure_id":"ar-1","area_id":"RACK_FACE","status":"OPEN"}`
+	for name, c := range map[string]ports.AmrClient{"real": real, "memory": memory.NewAmr()} {
+		acc, err := c.ReopenArea(context.Background(), "k", "AMR1", "ar-1")
+		if err != nil || acc != (subsystem.Accepted{ID: "ar-1", Status: "OPEN"}) {
+			t.Fatalf("%s reopen = %+v %v", name, acc, err)
+		}
 	}
 }
