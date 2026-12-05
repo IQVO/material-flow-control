@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"reflect"
 	"time"
 
 	"github.com/IQVO/material-flow-control/internal/application/facts"
@@ -48,7 +49,7 @@ func (s *Service) OnTrafficAreaClearanceStalled(ctx context.Context, eventID, ev
 // areaFact applies one traffic-area fact to the OPEN restriction of the layout area bound to (fleetID, areaID),
 // at this context's clock, in the unit of work the inbox claim opened. An unbound area and an area without an
 // open restriction are skipped (the claim commits: a redelivery is a no-op). A restriction the fact lifts gives
-// back the leg clocks of the legs that waited in its area.
+// back the leg clocks of the legs that waited in its area. A fact that changes nothing saves nothing.
 func (s *Service) areaFact(ctx context.Context, eventType, fleetID, areaID string, apply func(r *arearestriction.AreaRestriction, at time.Time) []any) error {
 	area, ok := s.l.AreaByBinding(fleetID, areaID)
 	if !ok {
@@ -64,7 +65,14 @@ func (s *Service) areaFact(ctx context.Context, eventType, fleetID, areaID strin
 	if err != nil {
 		return err
 	}
-	evs := apply(fl.keepRestriction(arearestriction.Rehydrate(st)), fl.now)
+	r := arearestriction.Rehydrate(st)
+	was := r.State()
+	evs := apply(r, fl.now)
+	// A fact that changed nothing leaves the row alone; what decides is the state, not the events (a reopening after
+	// an accepted close starts a new close episode and raises nothing).
+	if len(evs) > 0 || !reflect.DeepEqual(was, r.State()) {
+		fl.keepRestriction(r)
+	}
 	fl.events = append(fl.events, evs...)
 	if liftedIn(evs) {
 		if err := fl.restartClocks(area.Name); err != nil {
