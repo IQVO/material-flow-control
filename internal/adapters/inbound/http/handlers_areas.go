@@ -1,20 +1,12 @@
 package http
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
 )
-
-// unnamedRequester is who a lift is attributed to when the caller names nobody: the domain refuses a lift without
-// a requester, and the optional body may leave it out.
-const unnamedRequester = "unspecified"
 
 func (s *Server) handleRequestRestriction(w http.ResponseWriter, r *http.Request) {
 	var body areaRestrictionRequestBody
@@ -67,36 +59,14 @@ func (s *Server) handleLiftRestriction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body liftingRequestBody
-	if err := decodeOptionalJSON(r, &body); err != nil {
+	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	by := strings.TrimSpace(body.RequestedBy)
-	if by == "" {
-		by = unnamedRequester
-	}
-	view, err := s.Service.LiftRestriction(r.Context(), id, by, nil)
+	view, err := s.Service.LiftRestriction(r.Context(), id, body.RequestedBy, nil)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, toRestriction(view))
-}
-
-// decodeOptionalJSON decodes a body that may be absent: an empty body leaves dest as it is; anything else is
-// decoded strictly, as decodeJSON does.
-func decodeOptionalJSON(r *http.Request, dest any) error {
-	raw, err := io.ReadAll(io.LimitReader(r.Body, maxBodyBytes))
-	if err != nil {
-		return errMalformedRequest
-	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(dest); err != nil || !atEOF(dec) {
-		return errMalformedRequest
-	}
-	return nil
 }

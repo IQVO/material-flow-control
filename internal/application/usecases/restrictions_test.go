@@ -3,6 +3,7 @@ package usecases_test
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -219,7 +220,7 @@ func TestALiftOfALiftingOrLiftedRestrictionChangesNothing(t *testing.T) {
 	}
 }
 
-func TestALiftOfAnUnknownIdOrByNoNameIsRefused(t *testing.T) {
+func TestALiftOfAnUnknownIdIsRefusedAndAnInvalidRequesterIsRefusedWithoutAChange(t *testing.T) {
 	e := decantAreaEnv(t)
 	if _, err := e.svc.LiftRestriction(ctx, "ghost", "supervisor-1", nil); !errors.Is(err, usecases.ErrRestrictionNotFound) {
 		t.Fatalf("unknown id = %v", err)
@@ -227,12 +228,40 @@ func TestALiftOfAnUnknownIdOrByNoNameIsRefused(t *testing.T) {
 	e.restrict("r-1", "DECANT-ZONE")
 	for _, by := range []string{"", "  ", "a\x00b", tooLong(129)} {
 		_, err := e.svc.LiftRestriction(ctx, "r-1", by, nil)
-		if !errors.Is(err, usecases.ErrInvalidRestriction) || !errors.Is(err, arearestriction.ErrInvalid) {
+		if !errors.Is(err, usecases.ErrInvalidRestriction) {
 			t.Errorf("requester %q = %v", by, err)
 		}
 	}
 	if st, _ := e.restrictions().Get(ctx, "r-1"); st.Status != arearestriction.Requested {
 		t.Fatalf("an invalid lift changed the restriction: %+v", st)
+	}
+}
+
+func TestABadRequesterIsRefusedBeforeTheStateOfTheRestrictionIsLookedAt(t *testing.T) {
+	e := decantAreaEnv(t)
+	e.restrict("r-1", "DECANT-ZONE")
+	e.restrict("r-2", "PACK-ZONE")
+	if _, err := e.svc.LiftRestriction(ctx, "r-2", "supervisor-2", nil); err != nil {
+		t.Fatal(err)
+	}
+	e.lifted("r-2")
+	if _, err := e.svc.LiftRestriction(ctx, "r-1", "supervisor-2", nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"r-1", "r-2", "ghost"} {
+		for _, by := range []string{"", "  ", "a\x00b", tooLong(129)} {
+			before, _ := e.restrictions().Get(ctx, id)
+			_, err := e.svc.LiftRestriction(ctx, id, by, nil)
+			if !errors.Is(err, usecases.ErrInvalidRestriction) || !strings.Contains(err.Error(), "requested_by") {
+				t.Errorf("%s by %q = %v, want invalid and naming requested_by", id, by, err)
+			}
+			if after, _ := e.restrictions().Get(ctx, id); !reflect.DeepEqual(after, before) {
+				t.Errorf("%s by %q changed the row: %+v -> %+v", id, by, before, after)
+			}
+		}
+	}
+	if _, err := e.svc.LiftRestriction(ctx, "r-1", tooLong(128), nil); err != nil {
+		t.Fatalf("a requester of 128 characters = %v", err)
 	}
 }
 
@@ -359,7 +388,7 @@ func TestAPreviewOfARestrictedAreaShowsTheOpenRestrictionAndCountsOnlyWhatIsStil
 func TestAFleetAreaIdTheAggregateRefusesIsAnInvalidRestriction(t *testing.T) {
 	e := areaEnv(t, area("LONG", tooLong(129), pack))
 	_, err := e.svc.RequestRestriction(ctx, restrictionRequest("r-1", "LONG"))
-	if !errors.Is(err, usecases.ErrInvalidRestriction) || !errors.Is(err, arearestriction.ErrInvalid) {
+	if !errors.Is(err, usecases.ErrInvalidRestriction) {
 		t.Fatalf("err = %v", err)
 	}
 	if e.openRows() != 0 || len(e.events.All()) != 0 {

@@ -142,6 +142,9 @@ func (f *flow) open(req RestrictionRequest, a layout.Area) (RestrictionView, err
 // LiftRestriction asks to lift an open restriction; a LIFTING or LIFTED one answers its view and changes nothing.
 func (s *Service) LiftRestriction(ctx context.Context, id, requestedBy string, via *arearestriction.InitiatedBy) (RestrictionView, error) {
 	id, requestedBy = strings.TrimSpace(id), strings.TrimSpace(requestedBy)
+	if err := checkName("requested_by", requestedBy, arearestriction.MaxIDLength); err != nil {
+		return RestrictionView{}, err
+	}
 	var view RestrictionView
 	err := s.write(ctx, func(ctx context.Context) error {
 		st, err := s.d.Restrictions.Get(ctx, id)

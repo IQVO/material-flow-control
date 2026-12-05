@@ -1,6 +1,7 @@
 package http_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"reflect"
 	"strings"
@@ -103,23 +104,19 @@ func TestALiftedRestrictionLeavesTheOpenListAndIsStillReadById(t *testing.T) {
 	}
 }
 
-func TestALiftAnswers202LiftingAndNamesTheRequesterOnlyFromTheBody(t *testing.T) {
-	for name, c := range map[string]struct {
-		body map[string]any
-		by   string
-	}{"with a body": {map[string]any{"requested_by": "supervisor-2"}, "supervisor-2"}, "without a body": {nil, "unspecified"},
-		"with a blank requester": {map[string]any{"requested_by": "  "}, "unspecified"}, "with an empty object": {map[string]any{}, "unspecified"}} {
+func TestALiftAnswers202LiftingAndNamesTheRequesterFromTheBody(t *testing.T) {
+	for _, by := range []string{"supervisor-2", "ops-night", strings.Repeat("r", 128)} {
 		a := newAreaAPI(t)
 		a.do(http.MethodPost, "/area-restrictions", "k-1", restrict("ar-1", "RACK_FACE"))
-		rec, body := a.do(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-2", c.body)
-		if rec.Code != http.StatusAccepted || body["status"] != "LIFTING" || body["lifted_by"] != c.by || body["lift_requested_at"] != "2026-11-20T08:00:00Z" {
-			t.Fatalf("%s = %d %v", name, rec.Code, body)
+		rec, body := a.do(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-2", map[string]any{"requested_by": by})
+		if rec.Code != http.StatusAccepted || body["status"] != "LIFTING" || body["lifted_by"] != by || body["lift_requested_at"] != "2026-11-20T08:00:00Z" {
+			t.Fatalf("%q = %d %v", by, rec.Code, body)
 		}
 		if _, ok := body["lifted_at"]; ok {
-			t.Fatalf("%s: lifted_at before the producer confirmed: %v", name, body)
+			t.Fatalf("%q: lifted_at before the producer confirmed: %v", by, body)
 		}
 		if a.published("AreaRestrictionLifted") != 0 {
-			t.Fatalf("%s: a lift publishes nothing until the producer confirms", name)
+			t.Fatalf("%q: a lift publishes nothing until the producer confirms", by)
 		}
 	}
 }
@@ -143,7 +140,7 @@ func TestALiftOfALiftedRestrictionAnswersItsView(t *testing.T) {
 	a.do(http.MethodPost, "/area-restrictions", "k-1", restrict("ar-1", "RACK_FACE"))
 	a.do(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-2", map[string]any{"requested_by": "supervisor-2"})
 	a.reopened("RACK_FACE")
-	rec, body := a.do(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-3", nil)
+	rec, body := a.do(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-3", map[string]any{"requested_by": "supervisor-3"})
 	if rec.Code != http.StatusAccepted || body["status"] != "LIFTED" || body["lifted_by"] != "supervisor-2" {
 		t.Fatalf("lift of a lifted one = %d %v", rec.Code, body)
 	}
@@ -151,7 +148,7 @@ func TestALiftOfALiftedRestrictionAnswersItsView(t *testing.T) {
 
 func TestALiftBeforeItsRestrictionExistsReleasesItsKey(t *testing.T) {
 	a := newAreaAPI(t)
-	first, body := a.do(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-lift", nil)
+	first, body := a.do(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-lift", map[string]any{"requested_by": "supervisor-2"})
 	if first.Code != http.StatusNotFound || body["code"] != "area-restriction-not-found" {
 		t.Fatalf("first lift = %d %v", first.Code, body)
 	}
@@ -159,9 +156,74 @@ func TestALiftBeforeItsRestrictionExistsReleasesItsKey(t *testing.T) {
 		t.Fatalf("key rows after the 404 = %d, want 0: the key is released", got)
 	}
 	a.do(http.MethodPost, "/area-restrictions", "k-1", restrict("ar-1", "RACK_FACE"))
-	retry, again := a.do(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-lift", nil)
+	retry, again := a.do(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-lift", map[string]any{"requested_by": "supervisor-2"})
 	if retry.Code != http.StatusAccepted || retry.Header().Get("Idempotency-Replayed") != "" || again["status"] != "LIFTING" || a.idem.Rows("k-lift") != 1 {
 		t.Fatalf("retry = %d %v %v rows %d, want a fresh execution", retry.Code, retry.Header(), again, a.idem.Rows("k-lift"))
+	}
+}
+
+// requesterBodies are the lift bodies that name no usable requester, with the status and the slug of the refusal.
+var requesterBodies = map[string]struct {
+	body, slug string
+	named      bool
+}{
+	"no body":            {"", "bad-request", false},
+	"white space":        {" \n ", "bad-request", false},
+	"an empty object":    {`{}`, "invalid-parameter", true},
+	"a blank requester":  {`{"requested_by":" "}`, "invalid-parameter", true},
+	"an empty requester": {`{"requested_by":""}`, "invalid-parameter", true},
+	"a null requester":   {`{"requested_by":null}`, "invalid-parameter", true},
+	"129 characters":     {`{"requested_by":"` + strings.Repeat("a", 129) + `"}`, "invalid-parameter", true},
+	"a control":          {`{"requested_by":"s\u0001"}`, "invalid-parameter", true},
+}
+
+func TestALiftWithoutAUsableRequesterIsRefusedAndNamesTheField(t *testing.T) {
+	for name, c := range requesterBodies {
+		a := newAreaAPI(t)
+		a.do(http.MethodPost, "/area-restrictions", "k-1", restrict("ar-1", "RACK_FACE"))
+		rec := a.raw(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-2", c.body)
+		var body map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		if rec.Code != http.StatusBadRequest || body["code"] != c.slug {
+			t.Fatalf("%s = %d %v, want 400 %s", name, rec.Code, body, c.slug)
+		}
+		if detail, _ := body["detail"].(string); c.named && !strings.Contains(detail, "requested_by") || strings.Contains(detail, "invalid area restriction: invalid area restriction") {
+			t.Fatalf("%s: detail %q must name requested_by once", name, detail)
+		}
+		if _, got := a.do(http.MethodGet, "/area-restrictions/ar-1", "", nil); got["status"] != "REQUESTED" || got["lifted_by"] != nil {
+			t.Fatalf("%s changed the restriction: %v", name, got)
+		}
+		if a.idem.Rows("k-2") != 1 {
+			t.Fatalf("%s: the refusal is FINAL under its key, rows = %d", name, a.idem.Rows("k-2"))
+		}
+	}
+}
+
+func TestALiftByABadRequesterOfALiftingOrLiftedRestrictionIsStillRefused(t *testing.T) {
+	a := newAreaAPI(t)
+	a.do(http.MethodPost, "/area-restrictions", "k-1", restrict("ar-1", "RACK_FACE"))
+	a.do(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-2", map[string]any{"requested_by": "supervisor-2"})
+	for _, state := range []string{"LIFTING", "LIFTED"} {
+		if state == "LIFTED" {
+			a.reopened("RACK_FACE")
+		}
+		rec := a.raw(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-bad-"+state, `{"requested_by":"`+strings.Repeat("a", 129)+`"}`)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"invalid-parameter"`) || !strings.Contains(rec.Body.String(), "requested_by") {
+			t.Fatalf("%s: %d %s", state, rec.Code, rec.Body.String())
+		}
+		if _, got := a.do(http.MethodGet, "/area-restrictions/ar-1", "", nil); got["status"] != state || got["lifted_by"] != "supervisor-2" {
+			t.Fatalf("%s: %v", state, got)
+		}
+	}
+}
+
+func TestALiftOfAnUnknownRestrictionWithoutARequesterIsABadRequestNotANotFound(t *testing.T) {
+	a := newAreaAPI(t)
+	if rec, body := a.do(http.MethodPost, "/area-restrictions/ghost/lifting", "k-1", nil); rec.Code != http.StatusBadRequest || body["code"] != "bad-request" {
+		t.Fatalf("no body = %d %v", rec.Code, body)
+	}
+	if rec := a.raw(http.MethodPost, "/area-restrictions/ghost/lifting", "k-2", `{"requested_by":" "}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("blank = %d %s", rec.Code, rec.Body.String())
 	}
 }
 

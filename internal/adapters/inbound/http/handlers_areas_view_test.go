@@ -108,6 +108,9 @@ func TestARestrictionRouteAnswers500WhenTheStoreCannotBeRead(t *testing.T) {
 		if c.method == http.MethodPost && c.key == "k-2" {
 			body = restrict("ar-1", "RACK_FACE")
 		}
+		if c.method == http.MethodPost && c.key == "k-1" {
+			body = map[string]any{"requested_by": "supervisor-2"}
+		}
 		rec, out := a.do(c.method, c.path, c.key, body)
 		if rec.Code != http.StatusInternalServerError || out["code"] != "internal-error" {
 			t.Errorf("%s %s = %d %v", c.method, c.path, rec.Code, out)
@@ -115,13 +118,16 @@ func TestARestrictionRouteAnswers500WhenTheStoreCannotBeRead(t *testing.T) {
 	}
 }
 
-// A body that is only white space is no body: the lift names nobody.
-func TestALiftWithABodyOfWhiteSpaceOnlyIsALiftWithNoBody(t *testing.T) {
+// A body that is only white space is no body: a lift names who asks, so it is a bad request.
+func TestALiftWithABodyOfWhiteSpaceOnlyIsABadRequest(t *testing.T) {
 	a := newAreaAPI(t)
 	a.do(http.MethodPost, "/area-restrictions", "k-1", restrict("ar-1", "RACK_FACE"))
 	rec := a.raw(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-2", " \n\t ")
-	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"lifted_by":"unspecified"`) {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"bad-request"`) {
 		t.Fatalf("lift = %d %s", rec.Code, rec.Body.String())
+	}
+	if _, body := a.do(http.MethodGet, "/area-restrictions/ar-1", "", nil); body["status"] != "REQUESTED" || body["lifted_by"] != nil {
+		t.Fatalf("a refused lift changed the restriction: %v", body)
 	}
 }
 
