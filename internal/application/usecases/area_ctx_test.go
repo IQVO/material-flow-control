@@ -94,17 +94,30 @@ type keyed struct {
 	cmds   *memory.Commands
 }
 
-// ordersSpy fails the read of the open orders when told to.
+// ordersSpy fails the read of the open orders when told to, and tells where it was read from.
 type ordersSpy struct {
 	ports.TransportOrders
 	failOpen bool
+	// openInUnit and openOutside count the Open calls by where they ran from; afterOpen, when set, runs once the
+	// list is read (before the caller gets it): what happens between the list and its use.
+	openInUnit, openOutside int
+	afterOpen               func()
 }
 
 func (o *ordersSpy) Open(c context.Context) ([]*transportorder.Order, error) {
+	if c.Value(unitKey{}) != nil {
+		o.openInUnit++
+	} else {
+		o.openOutside++
+	}
 	if o.failOpen {
 		return nil, errBoom
 	}
-	return o.TransportOrders.Open(c)
+	open, err := o.TransportOrders.Open(c)
+	if o.afterOpen != nil {
+		o.afterOpen()
+	}
+	return open, err
 }
 
 func keyedService(t *testing.T, amr func(*memory.Amr) ports.AmrClient) *keyed {
