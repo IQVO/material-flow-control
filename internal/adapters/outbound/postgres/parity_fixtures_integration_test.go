@@ -40,6 +40,8 @@ type repos struct {
 	units    ports.EquipmentUnits
 	commands ports.Commands
 	idem     ports.IdempotencyStore
+
+	restrictions ports.Restrictions
 }
 
 func bothRepos(t *testing.T) []repos {
@@ -48,10 +50,10 @@ func bothRepos(t *testing.T) []repos {
 	return []repos{
 		{name: "memory", requests: memory.NewRequests(s), orders: memory.NewOrders(s), tracks: memory.NewTracks(s),
 			stations: memory.NewStations(s), caps: memory.NewCapacities(s), units: memory.NewUnits(s),
-			commands: memory.NewCommands(s), idem: memory.NewIdempotency(s)},
+			commands: memory.NewCommands(s), idem: memory.NewIdempotency(s), restrictions: memory.NewRestrictions(s)},
 		{name: "postgres", requests: postgres.NewRequests(pool), orders: postgres.NewOrders(pool), tracks: postgres.NewTracks(pool),
 			stations: postgres.NewStations(pool), caps: postgres.NewCapacities(pool), units: postgres.NewUnits(pool),
-			commands: postgres.NewCommands(pool), idem: postgres.NewIdempotencyStore(pool)},
+			commands: postgres.NewCommands(pool), idem: postgres.NewIdempotencyStore(pool), restrictions: postgres.NewRestrictions(pool)},
 	}
 }
 
