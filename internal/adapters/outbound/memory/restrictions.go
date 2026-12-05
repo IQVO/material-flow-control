@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 
@@ -16,9 +17,10 @@ func NewRestrictions(s *Store) *Restrictions { return &Restrictions{s: s} }
 
 var _ ports.Restrictions = (*Restrictions)(nil)
 
-// copyState detaches the slice and the pointer of a state from the caller's, as a database round trip does.
+// copyState detaches the slice and the pointer of a state from the caller's, as a database round trip does; an
+// empty list stays empty and an absent one stays absent, as the JSON snapshot keeps them.
 func copyState(s arearestriction.State) arearestriction.State {
-	s.LocationCodes = append([]string(nil), s.LocationCodes...)
+	s.LocationCodes = slices.Clone(s.LocationCodes)
 	if s.InitiatedBy != nil {
 		v := *s.InitiatedBy
 		s.InitiatedBy = &v
@@ -97,6 +99,14 @@ func (r *Restrictions) Save(_ context.Context, state arearestriction.State) erro
 		if _, ok := t.restrictions[state.RestrictionID]; !ok {
 			err = ports.ErrNotFound
 			return
+		}
+		if state.Status != arearestriction.Lifted {
+			for id, s := range t.restrictions {
+				if id != state.RestrictionID && s.Area == state.Area && s.Status != arearestriction.Lifted {
+					err = ports.ErrDuplicate
+					return
+				}
+			}
 		}
 		stored := copyState(state)
 		stored.Version++

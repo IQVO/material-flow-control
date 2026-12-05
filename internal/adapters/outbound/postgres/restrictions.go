@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/IQVO/material-flow-control/internal/application/ports"
@@ -106,6 +107,10 @@ func (r *Restrictions) Save(ctx context.Context, state arearestriction.State) er
 	tag, err := queryFor(ctx, r.pool).Exec(ctx, `UPDATE area_restrictions SET area_name = $2, status = $3, close_episode = $4,
 		episode_at = $5, lifted_at = $6, snapshot = $7, version = $8, updated_at = now() WHERE restriction_id = $1`,
 		s.RestrictionID, s.Area, string(s.Status), s.CloseEpisode, s.EpisodeAt.UTC(), liftedAt(s), b, s.Version)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return fmt.Errorf("save area restriction %s: %w", s.RestrictionID, ports.ErrDuplicate)
+	}
 	if err != nil {
 		return fmt.Errorf("save area restriction: %w", err)
 	}
