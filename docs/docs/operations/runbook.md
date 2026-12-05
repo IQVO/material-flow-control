@@ -98,6 +98,22 @@ curl -X POST "$MFC/container-tracks/TOTE-1/clarification-resolution" -H 'Idempot
 `location` (optional) is where the container now is; the default is where the track is. `409 not-in-clarification`
 means it was already resolved; `422 unknown-location` names a place outside the layout.
 
+## A transport held for an area restriction
+
+A leg held because a place of its route lies in a restricted automation area stays `PENDING`; its `REQUEST_LEG` row in
+`subsystem_commands` stays `PENDING` with `last_error` `the leg's place is in a restricted automation area`, is due
+again every `AREA_COMMAND_RETRY_SECONDS` (5) without counting an attempt, and its `deadline` is renewed each time, so
+the row never expires while the restriction lasts. The leg is sent once the restriction is `LIFTED`. A cancellation by
+the WES of such a transport ends it `FAILED` with reason `CANCELLED` at the next dispatch, and makes no subsystem
+call.
+
+A `MOVE` into an AS/RS whose recommended input port lies in the restricted area waits for the lift even when another
+input port is free: asrs-control keeps recommending the restricted port, and the dispatcher asks for the recommendation
+again every 5 s; the leg goes out as soon as the recommended port is outside the area.
+
+A robot that fails inside a restricted area is not timed out while the restriction lasts: the leg timeout does not run
+for a leg with an end in the area, a picked-up leg included. Check the robot itself, not the transport.
+
 ## LEG_TIMEOUT failures
 
 `TransportFailed` with `reason` `TIMEOUT` means a leg the subsystem accepted showed no progress fact for

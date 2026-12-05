@@ -96,5 +96,8 @@ is held by the dispatcher: its command is deferred with no call and the leg resu
 A leg the subsystem accepted and that has not picked up (`REQUESTED` or `ASSIGNED`) is asked to cancel through the
 same path as a cancellation requested by the WES: `CancelRequested` and a `CANCEL_LEG`, and the subsystem's
 `CANCELLED` ends the transport `CANCELLED`. The AS/RS output-port rule of a WES cancellation does not apply, because
-the container already stands inside the area, and the leg's timeout clock is not restarted. A leg that picked up runs
-to completion.
+the leg is cancelled for the area: the container may already stand inside the area, or, when the leg leaves a free
+output port into the area, be left `AT_PORT` on that port (the transport ends `FAILED` with reason `CANCELLED`, and the
+port stays occupied until a new request moves the container). The leg's timeout clock is not restarted. A leg that
+picked up runs to completion. A WES cancellation of a transport whose leg is held ends it `CANCELLED` at the next
+dispatch, with no call to the subsystem: nothing was handed over, so nothing is left to cancel.

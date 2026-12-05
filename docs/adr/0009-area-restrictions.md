@@ -78,3 +78,8 @@ place a person is about to enter.
   restriction as a fact.
 - A lift the producer never confirms is not silent: it is published as a stall with cause `LIFT_UNCONFIRMED`.
 - The routes, the facts on the wire, the persistence and the agent tools are recorded by the changes that add them.
+- A `MOVE` into an AS/RS is held while the input port asrs-control recommends lies in the restricted area, even when
+  another input port is free: the leg keeps no port, the dispatcher asks for the recommendation again every
+  `AREA_COMMAND_RETRY_SECONDS` and sends the leg once the recommended port is outside the area or the restriction is
+  lifted. While asrs-control keeps recommending the restricted port the leg waits for the lift. The dispatcher does
+  not choose another input port itself: the recommendation is asrs-control's.
