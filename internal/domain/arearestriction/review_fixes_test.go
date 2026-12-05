@@ -102,3 +102,26 @@ func TestTheKeysOfTheCallsAreBuiltInOnePlace(t *testing.T) {
 		t.Fatal("a new episode must build a new close key")
 	}
 }
+
+// An answer that names an episode the restriction has not reached yet is as foreign as one for a past episode.
+func TestAnAnswerForALaterCloseEpisodeChangesNothing(t *testing.T) {
+	s := base(Requested)
+	s.CloseEpisode = 2
+	r := Rehydrate(s)
+	if events := r.CloseAnswer(3, at(1), AnswerFinal, "x"); events != nil {
+		t.Fatalf("events = %v, want none", events)
+	}
+	unchanged(t, r, s)
+}
+
+// The requester is validated before the status is looked at: a blank name is refused on a LIFTING restriction too,
+// not answered with a silent no-op.
+func TestLiftRefusesABlankRequesterWhileLifting(t *testing.T) {
+	s := base(Lifting)
+	r := Rehydrate(s)
+	events, err := r.Lift("", nil, at(1))
+	if err != ErrInvalid || events != nil {
+		t.Fatalf("Lift(\"\") on LIFTING = %v, %v, want ErrInvalid", events, err)
+	}
+	unchanged(t, r, s)
+}
