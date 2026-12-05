@@ -32,19 +32,23 @@ and every problem type declares one replay class in `internal/adapters/inbound/h
 | `unknown-location` | 422 | FINAL | a clarification resolution naming a place outside the layout |
 | `station-not-found` | 404 | FINAL | `GET /stations/{stationId}` (the layout decides it) |
 | `transport-request-expired` | 410 | FINAL | a `GET`, a retried `POST /transport-requests` or a cancellation of an ACCEPTED id whose ended order the retention purged ([ADR 0008](/docs/adr/0008-retention-of-the-operational-tables), ruling P4-R22): the record is kept, so the id never becomes new again and a retry never re-executes |
+| `area-restriction-conflict` | 409 | FINAL | the `restriction_id` was used with another request |
+| `area-already-restricted` | 409 | FINAL | `POST /area-restrictions` for an area that already has an open restriction: nothing is recorded, and the caller retries with a new id and a new key, as for `transport-request-conflict` |
+| `unknown-area` | 422 | FINAL | `POST /area-restrictions` naming an area the layout does not declare (the layout decides it, like `station-not-found`) |
 | `unknown-container` | 422 | OUTCOME | rejection `UNKNOWN_CONTAINER` |
 | `container-busy` | 422 | OUTCOME | rejection `CONTAINER_BUSY` (an active transport, or held at clarification) |
 | `destination-unreachable` | 422 | OUTCOME | rejection `DESTINATION_UNREACHABLE` |
 | `subsystem-unavailable` | 422 | OUTCOME | rejection `SUBSYSTEM_UNAVAILABLE` |
 | `transport-request-not-found` | 404 | RETRYABLE | a cancellation (or a `GET`) for an id that has no record yet |
 | `container-track-not-found` | 404 | RETRYABLE | a resolution (or a `GET`) for a container this context has not seen yet |
+| `area-restriction-not-found` | 404 | RETRYABLE | a lifting (or a `GET`) for a `restriction_id` that has no record yet: the id is minted by the caller, so the record can exist by the retry |
 | `transport-not-cancellable` | 409 | RETRYABLE | the container is on a robot or waiting on an AS/RS output port |
 | `transport-ended` | 409 | RETRYABLE | the transport has ended, or the request was rejected |
 | `not-in-clarification` | 409 | RETRYABLE | the container is not held |
 | `internal-error` | 500 | RETRYABLE | any untyped error or a panic (never stored) |
 | `dependency-unavailable` | 503 | RETRYABLE | `GET /readyz` while Postgres or Kafka is down; `GET /readyz` and every POST from boot until both subsystem consumers caught up with the backlog sampled at boot (ruling P4-R20) |
 
-Every 422 carries `reason` and `transport_request_id`. A `GET` is not keyed: its class only matters where the same
+Every OUTCOME 422 (the four rejections) carries `reason` and `transport_request_id`; `unknown-location` and `unknown-area` carry neither. A `GET` is not keyed: its class only matters where the same
 code also answers a POST.
 
 ## Codes only the agent surfaces answer

@@ -61,6 +61,13 @@ var problemCatalogue = []struct {
 	{usecases.ErrTransportEnded, problem{http.StatusConflict, "transport-ended", "The transport has ended", classRetryable}},
 	{usecases.ErrNotCancellable, problem{http.StatusConflict, "transport-not-cancellable", "The container is on a robot or waiting on an AS/RS output port", classRetryable}},
 	{usecases.ErrNotInClarification, problem{http.StatusConflict, "not-in-clarification", "The container is not in clarification", classRetryable}},
+	{usecases.ErrInvalidRestriction, invalidParameter},
+	{usecases.ErrRestrictionConflict, problem{http.StatusConflict, "area-restriction-conflict", "The restriction_id was used with another request", classFinal}},
+	// FINAL: the layout decides which areas exist, as it decides which stations do.
+	{usecases.ErrUnknownArea, problem{http.StatusUnprocessableEntity, "unknown-area", "The automation area is not declared in the layout", classFinal}},
+	{usecases.ErrAreaAlreadyRestricted, problem{http.StatusConflict, "area-already-restricted", "The automation area already has an open restriction", classFinal}},
+	// RETRYABLE like transport-request-not-found: the restriction_id is caller-minted, so the target can exist by the retry.
+	{usecases.ErrRestrictionNotFound, problem{http.StatusNotFound, "area-restriction-not-found", "Area restriction not found", classRetryable}},
 }
 
 // rejectionProblem is the 422 of one of the four rejection reasons (seam decision 3).

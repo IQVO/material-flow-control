@@ -16,6 +16,7 @@ import (
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
 	"github.com/IQVO/material-flow-control/internal/config"
 	ct "github.com/IQVO/material-flow-control/internal/domain/containertrack"
+	"github.com/IQVO/material-flow-control/internal/domain/layout"
 )
 
 var t0 = time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
@@ -29,6 +30,8 @@ type api struct {
 	tracks *memory.Tracks
 	orders *memory.Orders
 	store  *memory.Store
+	svc    *usecases.Service
+	idem   *memory.Idempotency
 }
 
 func newAPI(t *testing.T, opts ...func(*mfchttp.Server)) *api {
@@ -37,9 +40,15 @@ func newAPI(t *testing.T, opts ...func(*mfchttp.Server)) *api {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return newAPIOver(t, l, opts...)
+}
+
+// newAPIOver is the production router over the memory doubles for the given layout.
+func newAPIOver(t *testing.T, l *layout.Layout, opts ...func(*mfchttp.Server)) *api {
+	t.Helper()
 	s := memory.NewStore()
 	clock := memory.NewClock(t0)
-	a := &api{t: t, events: memory.NewEvents(s), tracks: memory.NewTracks(s), orders: memory.NewOrders(s), store: s}
+	a := &api{t: t, events: memory.NewEvents(s), tracks: memory.NewTracks(s), orders: memory.NewOrders(s), store: s, idem: memory.NewIdempotency(s)}
 	uow := memory.NewUnitOfWork(s)
 	svc, err := usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: uow, Lock: memory.FlowLock{},
 		Requests: memory.NewRequests(s), Orders: a.orders, Tracks: a.tracks, Stations: memory.NewStations(s),
@@ -49,7 +58,8 @@ func newAPI(t *testing.T, opts ...func(*mfchttp.Server)) *api {
 	if err != nil {
 		t.Fatal(err)
 	}
-	idem := mfchttp.NewIdempotency(memory.NewIdempotency(s), uow, clock)
+	a.svc = svc
+	idem := mfchttp.NewIdempotency(a.idem, uow, clock)
 	srv := &mfchttp.Server{Service: svc, Idempotency: idem.Middleware, Readiness: mfchttp.NewReadiness(time.Second, time.Second)}
 	for _, o := range opts {
 		o(srv)

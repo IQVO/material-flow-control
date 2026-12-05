@@ -28,7 +28,9 @@ info:
     **Two idempotency layers.** The fleet `Idempotency-Key` (24 hours) and the domain key `transport_request_id`
     (a retry of the same id and request returns the original outcome and creates nothing; the same id with
     another request is `409 transport-request-conflict`; a rejected id stays rejected, so the caller sends a NEW
-    `transport_request_id`, derived from the task id and the attempt, to try again).
+    `transport_request_id`, derived from the task id and the attempt, to try again). `restriction_id` is the same kind
+    of domain key: a retry of the same id and request answers the restriction's current view and changes nothing;
+    the same id with another request is `409 area-restriction-conflict`.
 
     **Retention.** A request record is never deleted. Once the retention purges an ended transport's order
     (`ORDER_RETENTION_HOURS`, ADR 0008), its `transport_request_id` answers `410 transport-request-expired` on a
@@ -37,13 +39,13 @@ info:
     **Replay classes** (every problem type declares one): FINAL — a function of the request alone, stored and
     replayed (`bad-request`, `invalid-parameter`, `transport-request-conflict`, `station-not-found`,
     `unknown-location`, `idempotency-key-required`, `idempotency-key-invalid`, `idempotency-key-reused`,
-    `transport-request-expired`); OUTCOME — the four rejections
+    `transport-request-expired`, `area-restriction-conflict`, `area-already-restricted`, `unknown-area`); OUTCOME — the four rejections
     (`unknown-container`, `container-busy`, `destination-unreachable`, `subsystem-unavailable`): the rejection
     record and `TransportRejected` commit WITH
     the stored answer, and a replay creates nothing; RETRYABLE — the key is released, so a retry under the same key
     executes again (`transport-request-not-found`, `container-track-not-found` — the caller mints the
     `transport_request_id` and a `ContainerStored` fact or an acceptance creates a track, so the target can exist
-    by the retry; `transport-not-cancellable`, `transport-ended`, `not-in-clarification`, `internal-error`,
+    by the retry; `area-restriction-not-found` — the same for a `restriction_id`; `transport-not-cancellable`, `transport-ended`, `not-in-clarification`, `internal-error`,
     `dependency-unavailable`). 2xx answers are stored; 5xx answers and panics never are. Releasing a key means the
     same key with another body is a NEW request, not `idempotency-key-reused`.
 
