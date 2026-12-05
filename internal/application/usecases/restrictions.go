@@ -226,7 +226,7 @@ func (s *Service) PreviewRestriction(ctx context.Context, area string) (Restrict
 		}
 		if cur.Status == transportorder.LegPending {
 			p.LegsHeld++
-		} else if _, asked := transportorder.Restore(o.Snapshot()).CancelForArea(s.now()); asked {
+		} else if _, asked := o.CancelForArea(s.now()); asked { // Open answers copies: the repository keeps its own
 			p.LegsToCancel++
 		}
 	}

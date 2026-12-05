@@ -88,7 +88,7 @@ func TestRestrictAreaCountsTheLegsItAsks(t *testing.T) {
 // A planned leg's non-zero end counts even when it is neither the source nor the destination (a route with a
 // stop in between); today's routing plans none, so the check is pinned here on a hand-built plan.
 func TestAPlannedLegsEndsAreCheckedBesidesTheSourceAndTheDestination(t *testing.T) {
-	f, dec, pck, fwd := internalAreaFlow(t)
+	f, dec, _, fwd := internalAreaFlow(t)
 	via := func(from, to layout.Place) []routing.LegPlan {
 		return []routing.LegPlan{{Subsystem: routing.SubsystemAmr, SubsystemID: "AMR1", Kind: routing.KindMove, From: from, To: to}}
 	}
@@ -97,11 +97,11 @@ func TestAPlannedLegsEndsAreCheckedBesidesTheSourceAndTheDestination(t *testing.
 		"a leg's To":   via(layout.Place{}, fwd),
 	}
 	for name, plan := range cases {
-		if area, code, err := f.areaRefusal(dec, pck, plan); err != nil || area != "FORWARD" || code != "FWD" {
+		if area, code, err := f.areaRefusal(dec, plan); err != nil || area != "FORWARD" || code != "FWD" {
 			t.Errorf("%s: %q %q %v", name, area, code, err)
 		}
 	}
-	if area, code, err := f.areaRefusal(dec, pck, via(layout.Place{}, layout.Place{})); err != nil || area != "" || code != "" {
+	if area, code, err := f.areaRefusal(dec, via(layout.Place{}, layout.Place{})); err != nil || area != "" || code != "" {
 		t.Errorf("zero ends are never members: %q %q %v", area, code, err)
 	}
 }
@@ -188,15 +188,12 @@ func TestTheRestrictionOfTheWorkingSetIsLoadedOnceAndThenKept(t *testing.T) {
 	}
 }
 
-// The source and the destination count even when no planned leg ends there.
-func TestTheSourceAndTheDestinationAreCheckedEvenWhenThePlanDoesNotEndThere(t *testing.T) {
+// The source counts even when no planned leg starts there.
+func TestTheSourceIsCheckedEvenWhenThePlanDoesNotStartThere(t *testing.T) {
 	f, dec, pck, fwd := internalAreaFlow(t)
 	plan := []routing.LegPlan{{Subsystem: routing.SubsystemAmr, SubsystemID: "AMR1", Kind: routing.KindMove, From: dec, To: pck}}
-	if area, code, err := f.areaRefusal(fwd, pck, plan); err != nil || area != "FORWARD" || code != "FWD" {
+	if area, code, err := f.areaRefusal(fwd, plan); err != nil || area != "FORWARD" || code != "FWD" {
 		t.Errorf("source: %q %q %v", area, code, err)
-	}
-	if area, code, err := f.areaRefusal(dec, fwd, plan); err != nil || area != "FORWARD" || code != "FWD" {
-		t.Errorf("destination: %q %q %v", area, code, err)
 	}
 }
 
@@ -214,11 +211,11 @@ func TestOnlyARetrieveIsRefusedForTheAsrsOutputPortsBeingRestricted(t *testing.T
 	place := func(ref string) layout.Place { p, _ := s.l.Resolve(ref); return p }
 	in1, asrs, dec, pck := place("A-IN1"), place("A-S"), place("DEC"), place("PCK")
 	move := []routing.LegPlan{{Subsystem: routing.SubsystemAmr, SubsystemID: "AMR1", Kind: routing.KindMove, From: in1, To: pck}}
-	if area, code, err := f.areaRefusal(dec, pck, move); err != nil || area != "" || code != "" {
+	if area, code, err := f.areaRefusal(dec, move); err != nil || area != "" || code != "" {
 		t.Errorf("a move from an input port: %q %q %v", area, code, err)
 	}
 	retrieve := []routing.LegPlan{{Subsystem: routing.SubsystemAsrs, SubsystemID: "ASRS1", Kind: routing.KindRetrieve, From: asrs}}
-	if area, code, err := f.areaRefusal(dec, pck, retrieve); err != nil || area != "OUTPUTS" || code != "A-S" {
+	if area, code, err := f.areaRefusal(dec, retrieve); err != nil || area != "OUTPUTS" || code != "A-S" {
 		t.Errorf("a retrieve: %q %q %v", area, code, err)
 	}
 }

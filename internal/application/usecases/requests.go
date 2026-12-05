@@ -108,7 +108,7 @@ func (f *flow) decide(req transportrequest.Request, src layout.Place, srcOK bool
 	if err != nil {
 		return nil, transportrequest.ReasonDestinationUnreachable, err.Error(), nil
 	}
-	name, code, err := f.areaRefusal(src, dst, plan)
+	name, code, err := f.areaRefusal(src, plan)
 	if err != nil {
 		return nil, "", "", err
 	}

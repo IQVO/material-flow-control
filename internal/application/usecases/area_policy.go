@@ -22,10 +22,10 @@ func (f *flow) restrictedAreas() (map[string]bool, error) {
 	return names, nil
 }
 
-// areaRefusal answers the name of a restricted area that src, dst or a planned leg's non-zero ends belong to, with
-// the offending place code; "" when the route touches none. A RETRIEVE whose AS/RS has EVERY output port in a
+// areaRefusal answers the name of a restricted area that src or a planned leg's non-zero ends belong to (the plan
+// ends at the destination), with the offending place code; "" when the route touches none. A RETRIEVE whose AS/RS has EVERY output port in a
 // restricted area cannot avoid it (the port is chosen at presentation): it is refused too, naming the AS/RS.
-func (f *flow) areaRefusal(src, dst layout.Place, plan []routing.LegPlan) (area, code string, err error) {
+func (f *flow) areaRefusal(src layout.Place, plan []routing.LegPlan) (area, code string, err error) {
 	restricted, err := f.restrictedAreas()
 	if err != nil {
 		return "", "", err
@@ -36,7 +36,7 @@ func (f *flow) areaRefusal(src, dst layout.Place, plan []routing.LegPlan) (area,
 		}
 		return ""
 	}
-	places := []layout.Place{src, dst}
+	places := []layout.Place{src}
 	for _, leg := range plan {
 		places = append(places, leg.From, leg.To)
 	}
