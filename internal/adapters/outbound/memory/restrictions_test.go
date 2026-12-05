@@ -165,3 +165,92 @@ func TestARolledBackUnitOfWorkRestoresTheRestrictions(t *testing.T) {
 		t.Fatalf("r-2 after the rollback = %v", err)
 	}
 }
+
+// What a caller holds is never the stored state: changing a returned or a passed list or pointer changes nothing
+// stored, as after a database round trip.
+func TestTheDoubleNeverSharesTheListsAndPointersOfAState(t *testing.T) {
+	store := func(t *testing.T, use func(*memory.Restrictions, ar.State) error) (*memory.Restrictions, ar.State) {
+		r := memory.NewRestrictions(memory.NewStore())
+		in := restriction("r-1", "pick", ar.Requested)
+		if err := r.Insert(rctx, in); err != nil {
+			t.Fatal(err)
+		}
+		if use != nil {
+			if err := use(r, in); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return r, in
+	}
+	scribble := func(s *ar.State) {
+		s.LocationCodes[0] = "changed"
+		s.InitiatedBy.AgentID = "changed"
+	}
+	intact := func(t *testing.T, r *memory.Restrictions, what string) {
+		t.Helper()
+		got, err := r.Get(rctx, "r-1")
+		if err != nil || got.LocationCodes[0] != "A-01" || got.InitiatedBy.AgentID != "agent-7" {
+			t.Fatalf("%s changed the stored state: %+v %v", what, got, err)
+		}
+	}
+	r, _ := store(t, nil)
+	got, _ := r.Get(rctx, "r-1")
+	scribble(&got)
+	intact(t, r, "a state returned by Get")
+	open, _ := r.Open(rctx)
+	scribble(&open[0])
+	intact(t, r, "a state returned by Open")
+	byArea, _ := r.OpenByArea(rctx, "pick")
+	scribble(&byArea)
+	intact(t, r, "a state returned by OpenByArea")
+
+	var passed ar.State
+	r, passed = store(t, nil)
+	scribble(&passed)
+	intact(t, r, "the state passed to Insert")
+	saved := restriction("r-1", "pick", ar.Cleared)
+	if err := r.Save(rctx, saved); err != nil {
+		t.Fatal(err)
+	}
+	scribble(&saved)
+	intact(t, r, "the state passed to Save")
+}
+
+// An empty list stays empty and an absent one stays absent, the way the JSON snapshot of the table keeps them.
+func TestTheDoubleKeepsAnEmptyAndAnAbsentListApart(t *testing.T) {
+	r := memory.NewRestrictions(memory.NewStore())
+	empty, absent := restriction("r-e", "a", ar.Requested), restriction("r-n", "b", ar.Requested)
+	empty.LocationCodes, absent.LocationCodes = []string{}, nil
+	for _, s := range []ar.State{empty, absent} {
+		if err := r.Insert(rctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := r.Get(rctx, "r-e"); got.LocationCodes == nil || len(got.LocationCodes) != 0 {
+		t.Fatalf("an empty list came back %#v", got.LocationCodes)
+	}
+	if got, _ := r.Get(rctx, "r-n"); got.LocationCodes != nil {
+		t.Fatalf("an absent list came back %#v", got.LocationCodes)
+	}
+}
+
+// The unique index of the table, in the double: Save cannot move a restriction onto an area that is open.
+func TestSaveRefusesToMoveARestrictionOntoAnOpenArea(t *testing.T) {
+	r := memory.NewRestrictions(memory.NewStore())
+	for _, s := range []ar.State{restriction("r-1", "pick", ar.Requested), restriction("r-2", "pack", ar.Requested)} {
+		if err := r.Insert(rctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moved := restriction("r-2", "pick", ar.Requested)
+	if err := r.Save(rctx, moved); !errors.Is(err, ports.ErrDuplicate) {
+		t.Fatalf("Save onto an open area = %v, want ErrDuplicate", err)
+	}
+	if got, _ := r.Get(rctx, "r-2"); got.Area != "pack" || got.Version != 1 {
+		t.Fatalf("a refused Save changed the row: %+v", got)
+	}
+	moved.Status = ar.Lifted
+	if err := r.Save(rctx, moved); err != nil {
+		t.Fatalf("a lifted restriction holds no area: %v", err)
+	}
+}

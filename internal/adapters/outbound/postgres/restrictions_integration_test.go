@@ -136,3 +136,127 @@ func TestTheReadOnlyPoolReadsRestrictionsAndRefusesToWrite(t *testing.T) {
 		t.Fatalf("a refused Save changed the row: %+v", got)
 	}
 }
+
+// The columns the table keeps next to the snapshot follow every write, not only the first.
+func TestTheColumnsFollowEveryWrite(t *testing.T) {
+	pool := pgtest.Pool(t)
+	ctx := context.Background()
+	r := postgres.NewRestrictions(pool)
+	lifted := restrictionIn("r-1", "pick", ar.Lifted)
+	lifted.LiftedAt = t0.Add(2 * time.Hour)
+	if err := r.Insert(ctx, lifted); err != nil {
+		t.Fatal(err)
+	}
+	columns := func() (episode int, episodeAt, liftedAt *time.Time) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT close_episode, episode_at, lifted_at FROM area_restrictions WHERE restriction_id = 'r-1'`).
+			Scan(&episode, &episodeAt, &liftedAt); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if ep, at, l := columns(); ep != 2 || !at.Equal(lifted.EpisodeAt) || l == nil || !l.Equal(lifted.LiftedAt) {
+		t.Fatalf("after Insert: episode %d at %v lifted %v", ep, at, l)
+	}
+	lifted.CloseEpisode, lifted.EpisodeAt = 5, t0.Add(3*time.Hour)
+	if err := r.Save(ctx, lifted); err != nil {
+		t.Fatal(err)
+	}
+	if ep, at, _ := columns(); ep != 5 || !at.Equal(t0.Add(3*time.Hour)) {
+		t.Fatalf("after Save: episode %d at %v", ep, at)
+	}
+}
+
+// The listing is in byte order of the area name whatever the collation of the database: the test image sorts
+// bytewise anyway, so the column itself is checked.
+func TestTheAreaNameIsComparedBytewise(t *testing.T) {
+	pool := pgtest.Pool(t)
+	var collation *string
+	if err := pool.QueryRow(context.Background(), `SELECT collation_name FROM information_schema.columns
+		WHERE table_name = 'area_restrictions' AND column_name = 'area_name'`).Scan(&collation); err != nil {
+		t.Fatal(err)
+	}
+	if collation == nil || *collation != "C" {
+		t.Fatalf("collation of area_name = %v, want C", collation)
+	}
+}
+
+func TestSaveRefusesToMoveARestrictionOntoAnOpenArea(t *testing.T) {
+	pool := pgtest.Pool(t)
+	ctx := context.Background()
+	r := postgres.NewRestrictions(pool)
+	for _, s := range []ar.State{restrictionIn("r-1", "pick", ar.Requested), restrictionIn("r-2", "pack", ar.Requested)} {
+		if err := r.Insert(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moved, _ := r.Get(ctx, "r-2")
+	moved.Area = "pick"
+	if err := r.Save(ctx, moved); !errors.Is(err, ports.ErrDuplicate) {
+		t.Fatalf("Save onto an open area = %v, want ErrDuplicate", err)
+	}
+	if got, _ := r.Get(ctx, "r-2"); got.Area != "pack" {
+		t.Fatalf("a refused Save changed the row: %+v", got)
+	}
+}
+
+// An empty list and an absent one come back from the table as they went in, like from the double.
+func TestAnEmptyAndAnAbsentListComeBackAsTheyWentIn(t *testing.T) {
+	pool := pgtest.Pool(t)
+	ctx := context.Background()
+	r := postgres.NewRestrictions(pool)
+	empty, absent := restrictionIn("r-e", "a", ar.Requested), restrictionIn("r-n", "b", ar.Requested)
+	empty.LocationCodes, absent.LocationCodes = []string{}, nil
+	for _, s := range []ar.State{empty, absent} {
+		if err := r.Insert(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := r.Get(ctx, "r-e"); got.LocationCodes == nil || len(got.LocationCodes) != 0 {
+		t.Fatalf("an empty list came back %#v", got.LocationCodes)
+	}
+	if got, _ := r.Get(ctx, "r-n"); got.LocationCodes != nil {
+		t.Fatalf("an absent list came back %#v", got.LocationCodes)
+	}
+}
+
+// Inside a unit of work every read goes through its transaction: it sees the unit's own writes, and a unit that
+// fails leaves nothing behind.
+func TestTheReadsOfAUnitOfWorkSeeItsOwnWrites(t *testing.T) {
+	pool := pgtest.Pool(t)
+	ctx := context.Background()
+	r := postgres.NewRestrictions(pool)
+	boom := errors.New("rolled back")
+	err := postgres.NewUnitOfWork(pool).Do(ctx, func(ctx context.Context) error {
+		if err := r.Insert(ctx, restrictionIn("r-1", "pick", ar.Requested)); err != nil {
+			return err
+		}
+		if _, err := r.Get(ctx, "r-1"); err != nil {
+			return err
+		}
+		if open, err := r.Open(ctx); err != nil || len(open) != 1 {
+			return errors.Join(err, errors.New("Open does not see the unit's write"))
+		}
+		if _, err := r.OpenByArea(ctx, "pick"); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("the unit's reads failed: %v", err)
+	}
+	if _, err := r.Get(ctx, "r-1"); !errors.Is(err, ports.ErrNotFound) {
+		t.Fatalf("a rolled-back unit left the row: %v", err)
+	}
+}
+
+// A close episode starts at 1: the table refuses a row without one, whatever wrote it.
+func TestTheEpisodeColumnRefusesZero(t *testing.T) {
+	pool := pgtest.Pool(t)
+	_, err := pool.Exec(context.Background(), `INSERT INTO area_restrictions (restriction_id, area_name, status, requested_at, close_episode,
+		episode_at, snapshot, version) VALUES ('r-x', 'a', 'REQUESTED', now(), 0, now(), '{}', 1)`)
+	var pgErr interface{ SQLState() string }
+	if !errors.As(err, &pgErr) || pgErr.SQLState() != "23514" {
+		t.Fatalf("a close episode of 0 = %v, want SQLSTATE 23514 (check_violation)", err)
+	}
+}
