@@ -22,6 +22,7 @@ type callResult struct {
 	skip     bool
 	wait     bool
 	hold     bool
+	cancel   bool
 }
 
 // DispatchDue executes the due subsystem commands in Seq order (ADR 0002 decision 4).
@@ -67,8 +68,9 @@ func (s *Service) call(ctx context.Context, c command.Command, o *transportorder
 		if o.Ended() || leg.Status != transportorder.LegPending {
 			return callResult{skip: true}
 		}
-		if hold.Blocks(leg.From, leg.To) {
-			return callResult{hold: true}
+		to := s.legTo(ctx, o, leg)
+		if hold.Blocks(leg.From, to) {
+			return heldLeg(o)
 		}
 		if leg.Subsystem == routing.SubsystemAsrs {
 			req := subsystem.StorageJobRequest{Kind: string(leg.Kind), ContainerID: o.ContainerID(), Reference: leg.Ref}
@@ -78,10 +80,10 @@ func (s *Service) call(ctx context.Context, c command.Command, o *transportorder
 			acc, err := s.d.Asrs.CreateStorageJob(ctx, c.Key, leg.SubsystemID, req)
 			return callResult{accepted: acc, err: err}
 		}
-		return s.callMove(ctx, c, o, leg, hold)
+		return s.callMove(ctx, c, o, leg, to)
 	case command.CancelLeg:
 		if leg.SubsystemRef == "" {
-			return callResult{wait: leg.Status == transportorder.LegPending, skip: leg.Status != transportorder.LegPending}
+			return s.cancelUnsent(ctx, o, leg, hold)
 		}
 		if leg.Subsystem == routing.SubsystemAsrs {
 			acc, err := s.d.Asrs.CancelStorageJob(ctx, c.Key, leg.SubsystemID, leg.SubsystemRef)
@@ -94,14 +96,36 @@ func (s *Service) call(ctx context.Context, c command.Command, o *transportorder
 	}
 }
 
-func (s *Service) callMove(ctx context.Context, c command.Command, o *transportorder.Order, leg transportorder.Leg, hold *areaHold) callResult {
-	to := leg.To
-	if to.IsZero() {
-		to = s.inputPort(ctx, o.Destination().AsrsID)
+// heldLeg is the answer for a leg the dispatcher must not hand over now because of a restricted area: it waits
+// for the lift, unless the WES cancelled the transport meanwhile: nothing was handed over, so it ends cancelled.
+func heldLeg(o *transportorder.Order) callResult {
+	return callResult{cancel: o.CancelRequested(), hold: !o.CancelRequested()}
+}
+
+// cancelUnsent answers a CANCEL_LEG of a leg that has no subsystem id: a leg still PENDING waits for its request,
+// except when that request is held by a restricted area, where nothing will ever be sent to cancel. A CANCEL_LEG
+// exists only for a transport whose cancellation is requested.
+func (s *Service) cancelUnsent(ctx context.Context, o *transportorder.Order, leg transportorder.Leg, hold *areaHold) callResult {
+	if leg.Status != transportorder.LegPending {
+		return callResult{skip: true}
 	}
-	if hold.holds(to) { // the leg's From was checked before the call
-		return callResult{hold: true} // no call was made under this key: the port is chosen again at the next attempt
+	if hold.Blocks(leg.From, s.legTo(ctx, o, leg)) {
+		return callResult{cancel: true}
 	}
+	return callResult{wait: true}
+}
+
+// legTo is the leg's destination; a MOVE into an AS/RS has none until its input port is chosen, and the port
+// asrs-control recommends now is the one the request would name.
+func (s *Service) legTo(ctx context.Context, o *transportorder.Order, leg transportorder.Leg) layout.Place {
+	if leg.To.IsZero() && leg.Subsystem != routing.SubsystemAsrs {
+		return s.inputPort(ctx, o.Destination().AsrsID)
+	}
+	return leg.To
+}
+
+// callMove requests the AMR leg to its destination to (the resolved input port when the leg's own is not known).
+func (s *Service) callMove(ctx context.Context, c command.Command, o *transportorder.Order, leg transportorder.Leg, to layout.Place) callResult {
 	acc, err := s.d.Amr.RequestLeg(ctx, c.Key, leg.SubsystemID, subsystem.LegRequest{ContainerID: o.ContainerID(),
 		From: leg.From.HandoffPointID, To: to.HandoffPointID, Reference: leg.Ref})
 	res := callResult{accepted: acc, err: err}
@@ -145,6 +169,11 @@ func (s *Service) apply(ctx context.Context, c command.Command, res callResult) 
 func (s *Service) outcome(f *flow, c command.Command, o *transportorder.Order, res callResult) (command.Command, error) {
 	switch {
 	case res.skip:
+		return c.Done(f.now), nil
+	case res.cancel: // the transport ends as a cancellation between legs does (CancelNow)
+		if err := f.fail(o, transportorder.FailCancelled, ""); err != nil {
+			return c, err
+		}
 		return c.Done(f.now), nil
 	case res.wait:
 		return s.retryOrGiveUp(f, c, o, unreachableReason, "the subsystem id is not known yet")
