@@ -13,6 +13,7 @@ import (
 
 	mfchttp "github.com/IQVO/material-flow-control/internal/adapters/inbound/http"
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/memory"
+	"github.com/IQVO/material-flow-control/internal/application/ports"
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
 	"github.com/IQVO/material-flow-control/internal/config"
 	ct "github.com/IQVO/material-flow-control/internal/domain/containertrack"
@@ -48,13 +49,19 @@ func newAPI(t *testing.T, opts ...func(*mfchttp.Server)) *api {
 // newAPIOver is the production router over the memory doubles for the given layout.
 func newAPIOver(t *testing.T, l *layout.Layout, opts ...func(*mfchttp.Server)) *api {
 	t.Helper()
+	return newAPIRestrictions(t, l, func(r ports.Restrictions) ports.Restrictions { return r }, opts...)
+}
+
+// newAPIRestrictions is newAPIOver with the restriction repository wrapped by wrap.
+func newAPIRestrictions(t *testing.T, l *layout.Layout, wrap func(ports.Restrictions) ports.Restrictions, opts ...func(*mfchttp.Server)) *api {
+	t.Helper()
 	s := memory.NewStore()
 	clock := memory.NewClock(t0)
 	a := &api{t: t, events: memory.NewEvents(s), tracks: memory.NewTracks(s), orders: memory.NewOrders(s), store: s, idem: memory.NewIdempotency(s)}
 	uow, amr := memory.NewUnitOfWork(s), memory.NewAmr()
 	svc, err := usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: uow, Lock: memory.FlowLock{},
 		Requests: memory.NewRequests(s), Orders: a.orders, Tracks: a.tracks, Stations: memory.NewStations(s),
-		Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s), Commands: memory.NewCommands(s), Restrictions: memory.NewRestrictions(s), Inbox: memory.NewInbox(s),
+		Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s), Commands: memory.NewCommands(s), Restrictions: wrap(memory.NewRestrictions(s)), Inbox: memory.NewInbox(s),
 		Sink: a.events, Asrs: memory.NewAsrs(), Amr: amr, Clock: clock, IDs: memory.NewIDs("to"),
 		Metrics: &memory.Metrics{}, Kick: &memory.Kicker{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {

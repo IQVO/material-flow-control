@@ -1,13 +1,21 @@
 package http_test
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
+	mfchttp "github.com/IQVO/material-flow-control/internal/adapters/inbound/http"
 	"github.com/IQVO/material-flow-control/internal/application/facts"
+	"github.com/IQVO/material-flow-control/internal/application/ports"
 	"github.com/IQVO/material-flow-control/internal/application/subsystem"
+	"github.com/IQVO/material-flow-control/internal/domain/arearestriction"
 )
 
 func (a *api) tickRestrictions() {
@@ -78,5 +86,57 @@ func TestALiftedRestrictionShowsWhenItWasLiftedAndTheListShowsTheSameView(t *tes
 	_, lifted := a.do(http.MethodGet, "/area-restrictions/ar-1", "", nil)
 	if lifted["lifted_at"] != "2026-11-20T08:02:00Z" || lifted["lift_requested_at"] != "2026-11-20T08:01:00Z" || lifted["status"] != "LIFTED" {
 		t.Fatalf("lifted view = %v", lifted)
+	}
+}
+
+// brokenReads makes every read of the restrictions fail, as a database that is down does.
+type brokenReads struct{ ports.Restrictions }
+
+var errDown = errors.New("the database is down")
+
+func (brokenReads) Get(context.Context, string) (arearestriction.State, error) {
+	return arearestriction.State{}, errDown
+}
+
+func (brokenReads) Open(context.Context) ([]arearestriction.State, error) { return nil, errDown }
+
+func TestARestrictionRouteAnswers500WhenTheStoreCannotBeRead(t *testing.T) {
+	a := newAreaAPIWith(t, func(r ports.Restrictions) ports.Restrictions { return brokenReads{r} })
+	for _, c := range []struct{ method, path, key string }{{http.MethodGet, "/area-restrictions", ""}, {http.MethodGet, "/area-restrictions/ar-1", ""},
+		{http.MethodPost, "/area-restrictions/ar-1/lifting", "k-1"}, {http.MethodPost, "/area-restrictions", "k-2"}} {
+		var body any
+		if c.method == http.MethodPost && c.key == "k-2" {
+			body = restrict("ar-1", "RACK_FACE")
+		}
+		rec, out := a.do(c.method, c.path, c.key, body)
+		if rec.Code != http.StatusInternalServerError || out["code"] != "internal-error" {
+			t.Errorf("%s %s = %d %v", c.method, c.path, rec.Code, out)
+		}
+	}
+}
+
+// A body that is only white space is no body: the lift names nobody.
+func TestALiftWithABodyOfWhiteSpaceOnlyIsALiftWithNoBody(t *testing.T) {
+	a := newAreaAPI(t)
+	a.do(http.MethodPost, "/area-restrictions", "k-1", restrict("ar-1", "RACK_FACE"))
+	rec := a.raw(http.MethodPost, "/area-restrictions/ar-1/lifting", "k-2", " \n\t ")
+	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"lifted_by":"unspecified"`) {
+		t.Fatalf("lift = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// A body that cannot be read is a bad request, not a lift by nobody. The idempotency middleware reads the body
+// first, so the handler is driven without it.
+func TestALiftWhoseBodyCannotBeReadIsABadRequest(t *testing.T) {
+	a := newAreaAPI(t, func(s *mfchttp.Server) { s.Idempotency = nil })
+	a.do(http.MethodPost, "/area-restrictions", "k-1", restrict("ar-1", "RACK_FACE"))
+	req := httptest.NewRequest(http.MethodPost, "/area-restrictions/ar-1/lifting", iotest.ErrReader(errDown))
+	rec := httptest.NewRecorder()
+	a.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"bad-request"`) {
+		t.Fatalf("lift = %d %s", rec.Code, rec.Body.String())
+	}
+	if _, body := a.do(http.MethodGet, "/area-restrictions/ar-1", "", nil); body["status"] != "REQUESTED" {
+		t.Fatalf("the restriction was lifted: %v", body)
 	}
 }

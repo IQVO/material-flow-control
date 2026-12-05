@@ -11,6 +11,7 @@ import (
 
 	mfchttp "github.com/IQVO/material-flow-control/internal/adapters/inbound/http"
 	"github.com/IQVO/material-flow-control/internal/application/facts"
+	"github.com/IQVO/material-flow-control/internal/application/ports"
 	"github.com/IQVO/material-flow-control/internal/config"
 )
 
@@ -26,6 +27,12 @@ const twoAreas = `areas:
 // newAreaAPI is the router over the example floor with two automation areas.
 func newAreaAPI(t *testing.T, opts ...func(*mfchttp.Server)) *api {
 	t.Helper()
+	return newAreaAPIWith(t, func(r ports.Restrictions) ports.Restrictions { return r }, opts...)
+}
+
+// newAreaAPIWith is newAreaAPI with the restriction repository wrapped by wrap.
+func newAreaAPIWith(t *testing.T, wrap func(ports.Restrictions) ports.Restrictions, opts ...func(*mfchttp.Server)) *api {
+	t.Helper()
 	b, err := os.ReadFile("../../../../config/flow-layout.example.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +41,7 @@ func newAreaAPI(t *testing.T, opts ...func(*mfchttp.Server)) *api {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newAPIOver(t, l, opts...)
+	return newAPIRestrictions(t, l, wrap, opts...)
 }
 
 func restrict(id, area string) map[string]any {
