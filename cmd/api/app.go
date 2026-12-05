@@ -161,14 +161,23 @@ func (a *app) dispatch(ctx context.Context) {
 }
 
 // tick fails stale legs TIMEOUT (decision D16).
-func (a *app) tick(ctx context.Context) { a.tickLoop(ctx, a.svc.Tick) }
+func (a *app) tick(ctx context.Context) { a.tickLoop(ctx, "tick failed", a.svc.Tick) }
 
-// restrictionTick sends the due area close and reopen calls (ADR 0009).
-func (a *app) restrictionTick(ctx context.Context) { a.tickLoop(ctx, a.svc.TickRestrictions) }
+// restrictionTick sends the due area close and reopen calls (ADR 0009). A pass the shutdown cut short is not logged
+// as a failure.
+func (a *app) restrictionTick(ctx context.Context) {
+	a.tickLoop(ctx, "restriction tick failed", func(ctx context.Context) (int, error) {
+		n, err := a.svc.TickRestrictions(ctx)
+		if errors.Is(err, context.Canceled) && ctx.Err() != nil {
+			err = nil
+		}
+		return n, err
+	})
+}
 
 // tickLoop runs tick every TickInterval, but never before the subsystem facts published before boot are applied: a
-// leg whose progress sits in that backlog is not stale (ruling P4-R20).
-func (a *app) tickLoop(ctx context.Context, tick func(context.Context) (int, error)) {
+// leg whose progress sits in that backlog is not stale (ruling P4-R20). A failed pass is logged under failure.
+func (a *app) tickLoop(ctx context.Context, failure string, tick func(context.Context) (int, error)) {
 	t := time.NewTicker(a.cfg.TickInterval)
 	defer t.Stop()
 	for {
@@ -180,7 +189,7 @@ func (a *app) tickLoop(ctx context.Context, tick func(context.Context) (int, err
 				continue
 			}
 			if _, err := tick(ctx); err != nil {
-				a.log.WarnContext(ctx, "tick failed", "error", err)
+				a.log.WarnContext(ctx, failure, "error", err)
 			}
 		}
 	}

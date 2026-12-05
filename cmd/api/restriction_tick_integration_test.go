@@ -11,6 +11,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -23,6 +26,17 @@ import (
 type closeRequest struct {
 	Path, Key string
 	Body      map[string]any
+}
+
+// loopCount counts the loops of the wired process that run the method of the app with this name.
+func loopCount(a *app, method string) int {
+	n := 0
+	for _, f := range a.loops {
+		if strings.HasSuffix(runtime.FuncForPC(reflect.ValueOf(f).Pointer()).Name(), ".(*app)."+method+"-fm") {
+			n++
+		}
+	}
+	return n
 }
 
 // A restriction requested on a wired process is closed at the producer by the restriction tick the process runs
@@ -58,6 +72,13 @@ func TestTheWiredProcessRunsTheRestrictionTick(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { closeWired(a) })
+	// Two copies of a loop would race to send the same close and count it twice: each runs exactly once.
+	for _, method := range []string{"dispatch", "tick", "restrictionTick", "purge"} {
+		if n := loopCount(a, method); n != 1 {
+			cancel()
+			t.Fatalf("wire runs %s %d times, want once (%d loops)", method, n, len(a.loops))
+		}
+	}
 	if _, err := a.svc.RequestRestriction(ctx, usecases.RestrictionRequest{ID: "r-1", Area: "DECANT-ZONE", Reason: "jam", RequestedBy: "supervisor-1"}); err != nil {
 		cancel()
 		t.Fatal(err)
