@@ -2,7 +2,7 @@
 id: events-consumed
 title: "Events consumed"
 sidebar_label: "Events consumed"
-description: "The ten subsystem facts material-flow-control consumes, its two consumer groups, the DLQs and the pinned producer contracts."
+description: "The fourteen subsystem facts material-flow-control consumes, its two consumer groups, the DLQs and the pinned producer contracts."
 ---
 
 # Events consumed
@@ -41,6 +41,16 @@ future types) is committed past without effect. The `.analytics` twins are never
 | `com.warehouse.wes.amr-fleet-control.mission.LegCompleted` | `leg_id`, `fleet_id`, `container_id`, `to_handoff_point_id`, `robot`, `completed_at` | `reference` | the MOVE ends DONE at its destination |
 | `com.warehouse.wes.amr-fleet-control.mission.LegFailed` | `leg_id`, `fleet_id`, `container_id`, `from_handoff_point_id`, `to_handoff_point_id`, `reason` (`CANCELLED`, `ROBOT_BLOCKED`, `ROBOT_FAULT`, `ROBOT_OFFLINE`, `ORDER_REJECTED`, `PICK_FAILED`, `DROP_FAILED`, `MAP_VERSION_RETIRED`), `container_on_robot`, `failed_at` | `reference`, `robot`, `robot_error` | retry, clarification or failure (decision D13) |
 | `com.warehouse.wes.amr-fleet-control.fleet.FleetCapacityChanged` | `fleet_id`, `robots_total`, `robots_online`, `robots_available`, `robots_charging`, `robots_held`, `legs_queued`, `legs_active`, `changed_at` | | the fleet capacity snapshot |
+| `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed` | `fleet_id`, `area_id`, `closure_id`, `map_version`, `closed_at` | `handoff_point_ids` | the area is closed and clear: the open restriction of the area bound to `fleet_id`/`area_id` is cleared for entry (`REQUESTED` to `CLEARED`, `AreaClearedForEntry`) |
+| `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted` | `fleet_id`, `area_id`, `closure_id`, `map_version`, `reverted_at` | `handoff_point_ids`, `robots_inside` | the area is no longer closed: a `CLEARED` restriction goes back to `REQUESTED` under a new close episode (`AreaEntryRevoked`) |
+| `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened` | `fleet_id`, `area_id`, `closure_id`, `map_version`, `reopened_at` | `handoff_point_ids` | the area is open again: a `LIFTING` restriction is lifted (`AreaRestrictionLifted`, and the leg clocks of the legs that waited in the area restart); a `CLEARED` one is revoked as above; a `REQUESTED` one whose close the producer accepted is closed again under a new episode (nothing is published); otherwise nothing |
+| `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClearanceStalled` | `fleet_id`, `area_id`, `closure_id`, `map_version`, `stalled_at` | `handoff_point_ids`, `robots_inside` | the closure waits for robots that do not leave: a `REQUESTED` restriction stalls with cause `CLEARANCE_STALLED` (`AreaRestrictionStalled`), once per period |
+
+The four traffic-area facts correlate by AREA, never by closure: the layout area bound to `fleet_id`/`area_id` is the
+restriction's, and the fact's `closure_id` is not compared with the restriction's (another caller's closure of the same
+area clears or reopens this context's restriction too). A fact for an area no layout area is bound to, or for an area
+without an open restriction, is skipped and its inbox claim commits. Every change is made at this context's own clock:
+the fact's `*_at`, `handoff_point_ids` and `robots_inside` are read and never applied, copied into an event or published.
 
 Required counts decode as present integers (a `null` or missing count is poison); a negative count clamps to 0. Every
 fact is matched by `reference`, this context's leg reference, never by the subsystem's id; a fact without a known
@@ -59,8 +69,8 @@ AsyncAPI example of a consumed type decodes through the production handler.
 | `contracts/amr-fleet-control.asyncapi.yaml` | `IQVO/amr-fleet-control` `apis/asyncapi.yaml` | `7459780a5f3e7a97ce2b705586bd7d4c1f6c12ac` |
 | `contracts/amr-fleet-control.openapi.yaml` | `IQVO/amr-fleet-control` `apis/openapi.yaml` | `7459780a5f3e7a97ce2b705586bd7d4c1f6c12ac` |
 
-amr-fleet-control's two contracts were pinned after its plan merged (now `7459780`, v0.1.2). Every pinned example of the five
+amr-fleet-control's two contracts were pinned after its plan merged (now `7459780`, v0.1.2). Every pinned example of the nine
 consumed types decodes through the production handler, every field the consumer decodes exists in the pinned schema,
-every field the pinned schema requires is required by the consumer (and every optional one may be absent), and the
+every field the pinned schema requires is required by the consumer (and every optional one may be absent; the two arrays of the traffic-area facts are required by the producer and tolerated absent here), and the
 `LegFailed` reasons are the pinned enum. The fixtures in
 `internal/adapters/inbound/kafka/testdata/amr-fleet-control.examples.json` are checked against the pinned schema.

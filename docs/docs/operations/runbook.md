@@ -141,7 +141,9 @@ answer `closure-not-found` ends the restriction at once when it answered this re
 `AREA_CLOSE_DEADLINE_SECONDS` have passed since the lift was requested. Before that a restriction whose close was never
 answered is reopened again every `AREA_COMMAND_RETRY_SECONDS`: the close may have reached the producer and still land,
 and the service never lifts a restriction without an answer of the producer or its fact. A lift of a restriction that
-never reached the producer therefore ends by itself at the deadline; it is not a record without an exit.
+never reached the producer therefore ends by itself at the deadline; it is not a record without an exit. The tick
+can publish `LIFT_UNCONFIRMED` once just before the `closure-not-found` that lifts the restriction (no call is due at
+the deadline tick); the lift follows at the next call, at most `AREA_COMMAND_RETRY_SECONDS` later.
 
 While a restriction is stalled, nothing else changes: the flow policy still holds legs and refuses requests for the
 area, and the tick keeps calling at `AREA_COMMAND_RETRY_SECONDS` while a call is still due. A stall does not stop the

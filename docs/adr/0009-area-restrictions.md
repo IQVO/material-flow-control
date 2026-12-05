@@ -16,7 +16,8 @@ place a person is about to enter.
 ## Decision
 
 1. An area restriction is a supervisor's request to keep automation out of an automation area so a person may enter.
-   It is identified by `restriction_id`, minted by the caller, and there is at most one open restriction per
+   It is identified by `restriction_id`, minted by the caller (at most 100 characters: the closure id sent to the
+   producer is the id, a dash and the episode, and the producer refuses one over 128 characters), and there is at most one open restriction per
    automation area. Its record is kept after it is lifted, so the id never becomes new again (a retry answers the same
    restriction, as a `transport_request_id` does).
 2. Status `REQUESTED -> CLEARED -> LIFTING -> LIFTED`. `CLEARED` only when the bound fleet area reported closed; the
@@ -49,6 +50,10 @@ place a person is about to enter.
    spacing that belonged to the old key. Every recorded answer names the episode of the key its call was made under:
    an answer for another episode (the call was in flight while the area was bound and then reverted) belongs to a key
    the producer has replaced and changes nothing. The keys are built in one place, from the restriction's state.
+   A reopening of the area while the restriction is `REQUESTED` and a close of it was accepted (its own, or another
+   caller's closure that answered `area-already-closing`) starts a new episode in the same way, publishes nothing
+   (entry was never cleared) and ends a stall of the earlier period, so the restriction can stall again; a reopening
+   while no close was accepted changes nothing.
 6. The producer's `area-already-closing` counts as closing (another caller's closure of the same area serves the
    person's intent). On a close, `area-not-found`, `closure-not-found` and `area-closed` are retryable refusals. On a
    reopen, `closure-not-found` means the closure is no longer the area's current one (it was reopened, or replaced):

@@ -60,7 +60,7 @@ In this repo ADR 0003 records the envelope with the twelve published facts (seve
 
 - Published: the twelve types of ADR 0003 (the seven transport, clarification and capacity facts and the five area restriction facts), through `internal/adapters/outbound/events` into the outbox, on BOTH
   `warehouse.material-flow-control.events` and `.analytics` with one id. Key = subject. `data` snake_case.
-- Consumed: the five asrs-control and the five amr-fleet-control types of ADR 0004, dispatched on the FULL type;
+- Consumed: the five asrs-control and the nine amr-fleet-control types (five mission and fleet facts, four traffic-area facts) of ADR 0004, dispatched on the FULL type;
   everything else committed past. FetchMessage + CommitMessages after success; inbox claim (`processed_events`) in
   the effect's unit of work; transient errors retried (5 attempts, 200 ms → 5 s) then `<topic>.dlq`; malformed
   payloads dead-lettered at once; `ctx.Err()` checked before every dead-letter call.

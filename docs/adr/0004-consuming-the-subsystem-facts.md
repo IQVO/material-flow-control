@@ -37,3 +37,23 @@ A leg starts only after the previous handoff was confirmed by the subsystem that
   `TIMEOUT` because its progress facts sit in that backlog. The price is a not-ready window at boot as long as the
   replay of the backlog (seconds for hundreds of facts; a consumer that cannot advance keeps the pod out of the Service,
   which its logs and DLQ then explain).
+
+## Amendment (2026-12-03): four traffic-area facts
+
+Why: ADR 0009 adds the AreaRestriction aggregate, whose restriction is cleared, revoked, lifted or stalled by what
+amr-fleet-control reports about the area it is bound to. Its four traffic-area facts (`TrafficAreaClosed`,
+`TrafficAreaClosureReverted`, `TrafficAreaReopened`, `TrafficAreaClearanceStalled`, entity segment `trafficarea`)
+are consumed like the ten above, so fourteen types are consumed (decisions 1 to 5 apply unchanged).
+
+1. They are decoded and dispatched on the FULL type like the other nine, from the same topic and the same consumer.
+   The four ids (`fleet_id`, `area_id`, `closure_id`, `map_version`) and the fact's own time are required; a payload
+   missing one is dead-lettered at once. The handoff point ids and the robot references are decoded and never
+   required (a tolerant reader), and they are never applied or published: this context speaks location vocabulary
+   only, and the fact's own time is never copied into one of its events (decision 3 of ADR 0003 holds).
+2. The fact is correlated by AREA, never by closure: the layout area bound to `fleet_id`/`area_id` is the
+   restriction's, and the fact's `closure_id` is never compared with the restriction's (another caller's closure of the
+   same area clears or reopens this context's restriction too).
+3. The inbox claim commits for a skipped fact too: a fact for an area no layout area is bound to, or for an area
+   without an open restriction, is applied as nothing and a redelivery of its id is a no-op.
+4. The consumer declaration (`apis/asyncapi.yaml`), the pinned examples and the interaction map list the four types;
+   every other type on the topic is still committed past.

@@ -783,6 +783,50 @@ subscriptions:
       process: subsystem-capacity-view
       useCases: [Service]
       purpose: "Refresh the AMR fleet capacity snapshot republished as SubsystemCapacityChanged for kind AMR_FLEET."
+  - id: consume-amr-fleet-control-traffic-area-closed
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed] }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCases: [Service]
+      purpose: "Clear the restriction of the bound area for entry when amr-fleet-control reports the area closed and clear."
+  - id: consume-amr-fleet-control-traffic-area-closure-reverted
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted] }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCases: [Service]
+      purpose: "Revoke the entry clearance of the bound area when amr-fleet-control reports the closure reverted, so the area is closed again."
+  - id: consume-amr-fleet-control-traffic-area-reopened
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened] }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCases: [Service]
+      purpose: "Lift a lifting restriction when amr-fleet-control reports the area reopened, and close the area again when it was reopened under a restriction that is still in force."
+  - id: consume-amr-fleet-control-traffic-area-clearance-stalled
+    operation:
+      asset: amr-fleet-control/asyncapi
+      id: receiveAmrFleetControlEvents
+      consumerOperation: receiveAmrFleetControlEvents
+      event: { channel: warehouse.amr-fleet-control.events, types: [com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClearanceStalled] }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCases: [Service]
+      purpose: "Stall the restriction of the bound area when amr-fleet-control reports that robots do not leave it."
 
 # The analytics twin of every event (channel warehouse.material-flow-control.analytics) IS written by the same
 # outbox transaction (internal/adapters/outbound/events/sink.go: TopicAnalytics, both streams per occurrence), but
