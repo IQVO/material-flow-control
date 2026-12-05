@@ -296,21 +296,22 @@ paths:
       description: |
         Asks to restore the flow. `202` answers the restriction as `LIFTING`; it is `LIFTED` (and
         `AreaRestrictionLifted` is published) only when the AMR fleet confirms the area is open again, so a lift
-        that is not confirmed is published as a stall (`LIFT_UNCONFIRMED`) and never silent. The optional body
-        names who asks; without a name `lifted_by` is `unspecified`. Lifting a `LIFTING` or a `LIFTED` restriction
-        answers its view and changes nothing. A transport request refused while the area was restricted stays
+        that is not confirmed is published as a stall (`LIFT_UNCONFIRMED`) and never silent. The body names who
+        asks (`requested_by`, required, 1 to 128 characters) and becomes `lifted_by`. Lifting a `LIFTING` or a
+        `LIFTED` restriction answers its view and changes nothing, but the requester is checked first: a bad one is
+        `400` whatever the state. A transport request refused while the area was restricted stays
         rejected: the caller sends a new `transport_request_id`.
       tags: [area-restrictions]
       parameters: [{$ref: '#/components/parameters/RestrictionId'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody:
-        required: false
+        required: true
         content: {application/json: {schema: {$ref: '#/components/schemas/LiftingRequest'}}}
       responses:
         '202':
           description: Lifting requested.
           headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}
           content: {application/json: {schema: {$ref: '#/components/schemas/AreaRestriction'}}}
-        '400': {$ref: '#/components/responses/BadRequest', description: '`bad-request`, `invalid-parameter`, `idempotency-key-required`, `idempotency-key-invalid`. Replay class FINAL.'}
+        '400': {$ref: '#/components/responses/BadRequest', description: '`bad-request` (no body, a malformed body or an unknown field), `invalid-parameter` (a blank or too long `requested_by`, or a too long path id), `idempotency-key-required`, `idempotency-key-invalid`. Replay class FINAL.'}
         '404': {$ref: '#/components/responses/NotFound', description: '`area-restriction-not-found`. Replay class RETRYABLE (the key is released: the restriction may be requested after this answer).'}
         '409': {$ref: '#/components/responses/Conflict', description: '`idempotency-key-reused`. Replay class FINAL.'}
         '500': {$ref: '#/components/responses/Internal'}
@@ -321,7 +322,7 @@ components:
     TransportRequestId: {name: transportRequestId, in: path, required: true, description: The caller's transport request id., schema: {$ref: '#/components/schemas/Id'}}
     ContainerId: {name: containerId, in: path, required: true, description: The container id (LPN)., schema: {$ref: '#/components/schemas/Id'}}
     StationId: {name: stationId, in: path, required: true, description: A goods-to-person station id of the layout., schema: {$ref: '#/components/schemas/Id'}}
-    RestrictionId: {name: restrictionId, in: path, required: true, description: The caller's restriction id., schema: {$ref: '#/components/schemas/Id'}}
+    RestrictionId: {name: restrictionId, in: path, required: true, description: "The caller's restriction id. A `restriction_id` in a request body is capped at 100 characters; a path id uses the 128 character `Id` schema, so an id of 101 to 128 characters is a well formed path that answers `404`.", schema: {$ref: '#/components/schemas/Id'}}
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -536,8 +537,9 @@ components:
     LiftingRequest:
       type: object
       additionalProperties: false
+      required: [requested_by]
       properties:
-        requested_by: {$ref: '#/components/schemas/Id', description: 'Who asks to lift; absent or blank is recorded as `unspecified`.'}
+        requested_by: {$ref: '#/components/schemas/Id', description: Who asks to lift; becomes `lifted_by`.}
     AreaRestriction:
       type: object
       description: |

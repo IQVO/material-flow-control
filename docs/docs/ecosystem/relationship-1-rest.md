@@ -25,7 +25,7 @@ Base path: the Service `material-flow-control` on :8080 (in-cluster `http://mate
 | `POST /area-restrictions` | `RequestRestriction` | `{"restriction_id", "area", "reason", "requested_by"}` — all required; `restriction_id` 1-100 characters, `area` and `requested_by` 1-128, `reason` 1-200, none with a control character | `202` `AreaRestriction` + `Location: /area-restrictions/{restrictionId}` | `bad-request` 400 F, `invalid-parameter` 400 F, `area-restriction-conflict` 409 F, `area-already-restricted` 409 F, `unknown-area` 422 F |
 | `GET /area-restrictions` | `OpenRestrictions` | — (`?open=true`, the only value, and the default) | `200` `{"area_restrictions": [AreaRestriction…]}` in area-name order, `[]` when none | `invalid-parameter` 400 (`open` other than `true`) |
 | `GET /area-restrictions/{restrictionId}` | `Restriction` | — | `200` `AreaRestriction` (a lifted restriction stays readable) | `invalid-parameter` 400, `area-restriction-not-found` 404 |
-| `POST /area-restrictions/{restrictionId}/lifting` | `LiftRestriction` | optional `{"requested_by"}` | `202` `AreaRestriction` (`LIFTING`; one already `LIFTING` or `LIFTED` answers as it is) | `bad-request` 400 F, `invalid-parameter` 400 F, `area-restriction-not-found` 404 R |
+| `POST /area-restrictions/{restrictionId}/lifting` | `LiftRestriction` | `{"requested_by"}` | `202` `AreaRestriction` (`LIFTING`; one already `LIFTING` or `LIFTED` answers as it is) | `bad-request` 400 F, `invalid-parameter` 400 F, `area-restriction-not-found` 404 R |
 | `GET /healthz`, `GET /readyz` | probes | — | `200` | `503` while draining, while a dependency (Postgres, Kafka) is down, or from boot until both subsystem consumers caught up with the backlog sampled at boot (`subsystem-facts`; every POST then answers `503` `dependency-unavailable`, RETRYABLE) |
 
 Common: `idempotency-key-required` 400 F, `idempotency-key-invalid` 400 F (not 1-128 printable ASCII), `idempotency-key-reused` 409 F, `internal-error` 500 R (never stored), `dependency-unavailable` 503 R. F = FINAL (stored, replayed), O = OUTCOME (the rejection record and `TransportRejected` commit with the stored answer; replayed), R = RETRYABLE (key released, a retry executes).
@@ -54,8 +54,10 @@ that is already inside the area. The restriction keeps new work out and tells th
   restriction keeps its id, so the id is never new again.
 - `POST /area-restrictions/{restrictionId}/lifting` asks to restore the flow and answers `202` `LIFTING`. The
   restriction is `LIFTED`, and `AreaRestrictionLifted` is published, only when amr-fleet-control confirms the area is
-  open again; a lift nobody confirms is published as a stall with the cause `LIFT_UNCONFIRMED`. The optional body
-  `{"requested_by"}` names who asks; without a name `lifted_by` is `unspecified`.
+  open again; a lift nobody confirms is published as a stall with the cause `LIFT_UNCONFIRMED`. The body
+  `{"requested_by"}` is required and names who asks; it becomes `lifted_by`. A missing body is `400 bad-request`, a
+  blank or over-long name is `400 invalid-parameter` naming `requested_by`, for a `LIFTING` or `LIFTED` restriction
+  too.
 - A transport request that was rejected `DESTINATION_UNREACHABLE` because its place lies in an automation area (the
   `detail` names the area) is not lifted with the restriction: the id stays rejected, and the caller sends the request
   again with a NEW `transport_request_id`.
