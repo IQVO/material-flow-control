@@ -79,6 +79,9 @@ const (
 	MaxIDLength = 128
 	// MaxReasonLength is the longest reason, in runes.
 	MaxReasonLength = 200
+	// MaxRestrictionIDLength is the longest restriction id, in runes: the id is the stem of the closure id sent to
+	// the producer (the id, a dash and the episode), which refuses one over 128 characters for good.
+	MaxRestrictionIDLength = 100
 )
 
 // AreaRestriction is the aggregate.
@@ -103,6 +106,9 @@ func Request(id, area string, codes []string, b Binding, reason, requestedBy str
 
 func validRequest(id, area string, codes []string, b Binding, reason, requestedBy string, at time.Time) bool {
 	if !identifier(id) {
+		return false
+	}
+	if utf8.RuneCountInString(id) > MaxRestrictionIDLength {
 		return false
 	}
 	if !identifier(area) {
@@ -258,7 +264,9 @@ func (r *AreaRestriction) BoundReverted(at time.Time) []any {
 	return r.revert(at.UTC())
 }
 
-// BoundReopened records that the bound area reopened: LIFTING to LIFTED; CLEARED back to REQUESTED.
+// BoundReopened records that the bound area reopened: LIFTING to LIFTED; CLEARED back to REQUESTED; a REQUESTED
+// restriction whose close the producer accepted is closed again under a new close episode, without an
+// AreaEntryRevoked (entry was never cleared) and with its stall, if any, over.
 func (r *AreaRestriction) BoundReopened(at time.Time) []any {
 	if !r.usable() {
 		return nil
@@ -274,6 +282,10 @@ func (r *AreaRestriction) BoundReopened(at time.Time) []any {
 	}
 	if r.s.Status == Cleared {
 		return r.revert(at)
+	}
+	if r.s.Status == Requested && !r.s.Close.AcceptedAt.IsZero() {
+		r.newEpisode(at)
+		r.clearStall()
 	}
 	return nil
 }
@@ -294,10 +306,15 @@ func (r *AreaRestriction) BoundStalled(at time.Time) []any {
 // producer has never seen.
 func (r *AreaRestriction) revert(at time.Time) []any {
 	r.s.Status = Requested
+	r.newEpisode(at)
+	return []any{AreaEntryRevoked{RestrictionID: r.s.RestrictionID, Area: r.s.Area, LocationCodes: r.codes(), At: at}}
+}
+
+// newEpisode starts the next close episode of a REQUESTED restriction.
+func (r *AreaRestriction) newEpisode(at time.Time) {
 	r.s.CloseEpisode++
 	r.s.EpisodeAt = at
 	r.s.Close = Attempt{Count: r.s.Close.Count}
-	return []any{AreaEntryRevoked{RestrictionID: r.s.RestrictionID, Area: r.s.Area, LocationCodes: r.codes(), At: at}}
 }
 
 // stall marks the restriction stalled unless it already is, and returns the one event of the period.

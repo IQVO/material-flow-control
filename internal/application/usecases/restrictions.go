@@ -28,11 +28,15 @@ func (r RestrictionRequest) Normalized() RestrictionRequest {
 	return r
 }
 
-// Validate answers ErrInvalidRestriction for an id, an area or a requester that is blank, longer than 128 runes
-// or holds a control character, and for a reason that is blank or longer than 200 runes.
+// Validate answers ErrInvalidRestriction for an id (longer than 100 runes), an area or a requester (longer than 128)
+// that is blank or holds a control character, and for a reason that is blank or longer than 200 runes.
 func (r RestrictionRequest) Validate() error {
-	for _, f := range []struct{ name, v string }{{"restriction_id", r.ID}, {"area", r.Area}, {"requested_by", r.RequestedBy}} {
-		if err := checkName(f.name, f.v); err != nil {
+	for _, f := range []struct {
+		name, v string
+		limit   int
+	}{{"restriction_id", r.ID, arearestriction.MaxRestrictionIDLength}, {"area", r.Area, arearestriction.MaxIDLength},
+		{"requested_by", r.RequestedBy, arearestriction.MaxIDLength}} {
+		if err := checkName(f.name, f.v, f.limit); err != nil {
 			return err
 		}
 	}
@@ -42,9 +46,9 @@ func (r RestrictionRequest) Validate() error {
 	return nil
 }
 
-func checkName(name, v string) error {
-	if n := utf8.RuneCountInString(v); n < 1 || n > arearestriction.MaxIDLength {
-		return fmt.Errorf("%w: %s must be 1 to %d characters", ErrInvalidRestriction, name, arearestriction.MaxIDLength)
+func checkName(name, v string, limit int) error {
+	if n := utf8.RuneCountInString(v); n < 1 || n > limit {
+		return fmt.Errorf("%w: %s must be 1 to %d characters", ErrInvalidRestriction, name, limit)
 	}
 	if strings.ContainsFunc(v, unicode.IsControl) {
 		return fmt.Errorf("%w: %s must not contain control characters", ErrInvalidRestriction, name)

@@ -123,8 +123,9 @@ func TestAnInvalidRequestIsRefusedWithItsReason(t *testing.T) {
 		mutate func(*usecases.RestrictionRequest)
 		want   string
 	}{
-		{"blank id", func(r *usecases.RestrictionRequest) { r.ID = " \t" }, "invalid area restriction: restriction_id must be 1 to 128 characters"},
-		{"129-rune id", func(r *usecases.RestrictionRequest) { r.ID = tooLong(129) }, "invalid area restriction: restriction_id must be 1 to 128 characters"},
+		{"blank id", func(r *usecases.RestrictionRequest) { r.ID = " \t" }, "invalid area restriction: restriction_id must be 1 to 100 characters"},
+		{"101-rune id", func(r *usecases.RestrictionRequest) { r.ID = tooLong(101) }, "invalid area restriction: restriction_id must be 1 to 100 characters"},
+		{"128-rune id", func(r *usecases.RestrictionRequest) { r.ID = tooLong(128) }, "invalid area restriction: restriction_id must be 1 to 100 characters"},
 		{"control character in the id", func(r *usecases.RestrictionRequest) { r.ID = "r\x01" }, "invalid area restriction: restriction_id must not contain control characters"},
 		{"blank area", func(r *usecases.RestrictionRequest) { r.Area = "" }, "invalid area restriction: area must be 1 to 128 characters"},
 		{"blank reason", func(r *usecases.RestrictionRequest) { r.Reason = "  " }, "invalid area restriction: reason must be 1 to 200 characters"},
@@ -147,12 +148,12 @@ func TestAnInvalidRequestIsRefusedWithItsReason(t *testing.T) {
 
 func TestTheLimitsAreInclusiveAndEveryStringIsTrimmed(t *testing.T) {
 	e := decantAreaEnv(t)
-	req := usecases.RestrictionRequest{ID: " " + tooLong(128) + " ", Area: " DECANT-ZONE ", Reason: " " + tooLong(200) + "\n", RequestedBy: "\t" + tooLong(128)}
+	req := usecases.RestrictionRequest{ID: " " + tooLong(100) + " ", Area: " DECANT-ZONE ", Reason: " " + tooLong(200) + "\n", RequestedBy: "\t" + tooLong(128)}
 	v, err := e.svc.RequestRestriction(ctx, req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.RestrictionID != tooLong(128) || v.Area != "DECANT-ZONE" || v.Reason != tooLong(200) || v.RequestedBy != tooLong(128) {
+	if v.RestrictionID != tooLong(100) || v.Area != "DECANT-ZONE" || v.Reason != tooLong(200) || v.RequestedBy != tooLong(128) {
 		t.Fatalf("view = %+v", v)
 	}
 }

@@ -50,7 +50,7 @@ func TestRequestEventSharesNothingWithTheAggregate(t *testing.T) {
 }
 
 func TestRequestAcceptsTheLimits(t *testing.T) {
-	_, _, err := Request(runes(MaxIDLength), runes(MaxIDLength), []string{"A"}, Binding{runes(MaxIDLength), runes(MaxIDLength)},
+	_, _, err := Request(runes(MaxRestrictionIDLength), runes(MaxIDLength), []string{"A"}, Binding{runes(MaxIDLength), runes(MaxIDLength)},
 		runes(MaxReasonLength), runes(MaxIDLength), nil, t0)
 	if err != nil {
 		t.Fatalf("limits are valid: %v", err)
