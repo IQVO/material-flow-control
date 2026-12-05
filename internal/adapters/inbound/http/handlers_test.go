@@ -32,6 +32,8 @@ type api struct {
 	store  *memory.Store
 	svc    *usecases.Service
 	idem   *memory.Idempotency
+	amr    *memory.Amr
+	clock  *memory.Clock
 }
 
 func newAPI(t *testing.T, opts ...func(*mfchttp.Server)) *api {
@@ -49,16 +51,16 @@ func newAPIOver(t *testing.T, l *layout.Layout, opts ...func(*mfchttp.Server)) *
 	s := memory.NewStore()
 	clock := memory.NewClock(t0)
 	a := &api{t: t, events: memory.NewEvents(s), tracks: memory.NewTracks(s), orders: memory.NewOrders(s), store: s, idem: memory.NewIdempotency(s)}
-	uow := memory.NewUnitOfWork(s)
+	uow, amr := memory.NewUnitOfWork(s), memory.NewAmr()
 	svc, err := usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: uow, Lock: memory.FlowLock{},
 		Requests: memory.NewRequests(s), Orders: a.orders, Tracks: a.tracks, Stations: memory.NewStations(s),
 		Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s), Commands: memory.NewCommands(s), Restrictions: memory.NewRestrictions(s), Inbox: memory.NewInbox(s),
-		Sink: a.events, Asrs: memory.NewAsrs(), Amr: memory.NewAmr(), Clock: clock, IDs: memory.NewIDs("to"),
+		Sink: a.events, Asrs: memory.NewAsrs(), Amr: amr, Clock: clock, IDs: memory.NewIDs("to"),
 		Metrics: &memory.Metrics{}, Kick: &memory.Kicker{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.svc = svc
+	a.svc, a.amr, a.clock = svc, amr, clock
 	idem := mfchttp.NewIdempotency(a.idem, uow, clock)
 	srv := &mfchttp.Server{Service: svc, Idempotency: idem.Middleware, Readiness: mfchttp.NewReadiness(time.Second, time.Second)}
 	for _, o := range opts {

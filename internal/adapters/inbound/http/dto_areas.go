@@ -47,7 +47,7 @@ type areaRestrictionsDTO struct {
 }
 
 func toRestriction(v usecases.RestrictionView) areaRestrictionDTO {
-	return areaRestrictionDTO{RestrictionID: v.RestrictionID, Area: v.Area, LocationCodes: append([]string{}, v.LocationCodes...),
+	return areaRestrictionDTO{RestrictionID: v.RestrictionID, Area: v.Area, LocationCodes: v.LocationCodes,
 		Status: string(v.Status), Stalled: v.Stalled, Cause: string(v.Cause), Reason: v.Reason, RequestedBy: v.RequestedBy,
 		RequestedAt: v.RequestedAt.UTC(), ClearedAt: optTime(v.ClearedAt), LiftRequestedAt: optTime(v.LiftRequestedAt),
 		LiftedAt: optTime(v.LiftedAt), LiftedBy: v.LiftedBy, CloseAttempts: v.CloseAttempts, ReopenAttempts: v.ReopenAttempts,
