@@ -36,6 +36,8 @@ are trimmed of surrounding spaces; an empty value counts as unset.
 | `LEG_RETRY_LIMIT` | `2` | New leg attempts per order after a retryable AMR `LegFailed` (decision D13). Non-negative: `0` means never retry. |
 | `LEG_REQUEST_DEADLINE_SECONDS` | `300` | How long a leg request is retried under one Idempotency-Key before the transport fails `SUBSYSTEM_FAULT`. Positive integer. |
 | `LEG_TIMEOUT_SECONDS` | `900` | A leg the subsystem accepted with no progress fact for this long fails the transport `TIMEOUT`. Positive integer. |
+| `AREA_COMMAND_RETRY_SECONDS` | `5` | The spacing of the calls that close and reopen an automation area and of the re-check of a held leg: a leg whose place is in a restricted area is looked at again after this long. Positive integer. |
+| `AREA_CLOSE_DEADLINE_SECONDS` | `60` | How long a restriction with no accepted close may stay `REQUESTED` before it is stalled. Positive integer. |
 | `ORDER_RETENTION_HOURS` | `720` | How long an ended transport order (with its legs) is kept ([ADR 0008](/docs/adr/0008-retention-of-the-operational-tables)); request records are never purged, and after the window the id answers `410 transport-request-expired`. At least `24`, the idempotency window a WES retries in: a smaller value is a boot error. |
 | `CONTAINER_MOVE_RETENTION_HOURS` | `720` | How long a container move is kept; a container's latest 20 moves (the track view) are always kept. Positive integer. |
 | `COMMAND_RETENTION_HOURS` | `720` | How long a `DONE` or `FAILED` subsystem command is kept (`PENDING` ones are never purged). Positive integer. |
@@ -160,6 +162,11 @@ control character; a duplicate `name`; no `locationCodes`; a `locationCode` with
 `locationCode` that is no place of this layout; a place in two areas (the same area may name a station by both its
 ids); a blank `amr.areaId`; an `amr.areaId` with surrounding whitespace; an `amr.areaId` bound by two areas; an `amr.fleetId` other than `fleet.fleetId`. A misspelt
 key inside the block is a decode error naming the file, as everywhere else in the file.
+
+While an area is restricted, a transport request to or from a place of it is refused. A pick from an AS/RS is refused
+only when every one of its output ports lies in a restricted area (the port is chosen when the container is
+presented): leave at least one output port of each AS/RS outside the areas that may be restricted, or a restriction
+stops every pick from it.
 
 **Station buffer limits are configured here** ([ADR 0001](/docs/adr/0001-material-flow-control-bounded-context),
 decision 4): `stations[].bufferLimit` is this context's configuration, not a facility-layout attribute. Changing a

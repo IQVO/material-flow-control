@@ -131,6 +131,8 @@ func loadConfig(getenv func(string) string) (config, error) {
 	c.UseCases.LegRetryLimit = r.num("LEG_RETRY_LIMIT", c.UseCases.LegRetryLimit)
 	c.UseCases.LegRequestDeadline = r.dur("LEG_REQUEST_DEADLINE_SECONDS", 300, time.Second)
 	c.UseCases.LegTimeout = r.dur("LEG_TIMEOUT_SECONDS", 900, time.Second)
+	c.UseCases.AreaCommandRetry = r.dur("AREA_COMMAND_RETRY_SECONDS", 5, time.Second)
+	c.UseCases.AreaCloseDeadline = r.dur("AREA_CLOSE_DEADLINE_SECONDS", 60, time.Second)
 	c.Retention = retention{Orders: r.hours("ORDER_RETENTION_HOURS", 720, minOrderRetentionHours),
 		Moves: r.hours("CONTAINER_MOVE_RETENTION_HOURS", 720, 1), Commands: r.hours("COMMAND_RETENTION_HOURS", 720, 1),
 		Outbox: r.hours("OUTBOX_RETENTION_HOURS", 168, 1), Batch: r.pos("PURGE_BATCH", 1000)}
