@@ -11,11 +11,14 @@ info:
     name: UNLICENSED
   description: |
     Event contract of the **amr-fleet-control** bounded context (WCS tier, Generic, segment `wes`; ADR 0001, ADR 0003).
-    Seven facts. material-flow-control (WCS plan 04) consumes five: `LegAssigned`, `ContainerPickedUp`, `LegCompleted`
+    Eleven facts: seven about legs, robots, capacity and traffic control, and four about traffic areas. material-flow-control (WCS plan 04) consumes five: `LegAssigned`, `ContainerPickedUp`, `LegCompleted`
     and `LegFailed` for its subsystem-controller interface (WCS context map relationship 4), and `FleetCapacityChanged`
     for its capacity view. `RobotStateChanged` and `DeadlockDetected` have no consumer yet: material-flow-control skips
     `RobotStateChanged`, and `DeadlockDetected` (like `LegFailed` with reason `ROBOT_BLOCKED`) is designed for
     exception-management (WCS plan 05).
+    The four traffic-area facts (`TrafficAreaClosed`, `TrafficAreaClosureReverted`, `TrafficAreaReopened`, `TrafficAreaClearanceStalled`;
+    entity `trafficarea`, subject and key = the area id) have no consumer yet: material-flow-control area restrictions are
+    to consume the first three and exception-management `TrafficAreaClearanceStalled`.
 
     **Published** through a transactional outbox to `warehouse.amr-fleet-control.events`, and the same occurrence
     (same CloudEvents `id`, `type` and `data`) to `warehouse.amr-fleet-control.analytics` with the `analytics`
@@ -51,6 +54,8 @@ tags:
     description: Capacity facts of the whole fleet.
   - name: fleetmap
     description: Events raised by the FleetMap aggregate (traffic control).
+  - name: trafficarea
+    description: Events raised by the AreaClosure aggregate (one traffic area closed to traffic, cleared, reopened).
 
 defaultContentType: application/cloudevents+json
 
@@ -61,7 +66,7 @@ channels:
       operationId: receiveAmrFleetControlEvents
       summary: Receive amr-fleet-control's facts.
       # ruling P3-R12: the consumers stated here, in info.description and in RobotStateChanged's x-no-consumer-reason match ADR 0003's Published types table.
-      description: Route on the full `type`. material-flow-control (plan 04) consumes LegAssigned, ContainerPickedUp, LegCompleted, LegFailed and FleetCapacityChanged; RobotStateChanged and DeadlockDetected have no consumer yet.
+      description: Route on the full `type`. material-flow-control (plan 04) consumes LegAssigned, ContainerPickedUp, LegCompleted, LegFailed and FleetCapacityChanged; RobotStateChanged and DeadlockDetected have no consumer yet; neither has any of the four traffic-area facts (TrafficAreaClosed, TrafficAreaClosureReverted, TrafficAreaReopened, TrafficAreaClearanceStalled), each with an x-no-consumer-reason naming the intended consumer.
       tags:
         - name: amr-fleet-control
       message:
@@ -73,6 +78,10 @@ channels:
           - $ref: '#/components/messages/RobotStateChanged'
           - $ref: '#/components/messages/FleetCapacityChanged'
           - $ref: '#/components/messages/DeadlockDetected'
+          - $ref: '#/components/messages/TrafficAreaClosed'
+          - $ref: '#/components/messages/TrafficAreaClosureReverted'
+          - $ref: '#/components/messages/TrafficAreaReopened'
+          - $ref: '#/components/messages/TrafficAreaClearanceStalled'
   warehouse.amr-fleet-control.analytics:
     description: The analytics twin of every integration event (same id, type and data; analytics dataschema). Not an integration contract.
     subscribe:
@@ -90,6 +99,10 @@ channels:
           - $ref: '#/components/messages/RobotStateChanged'
           - $ref: '#/components/messages/FleetCapacityChanged'
           - $ref: '#/components/messages/DeadlockDetected'
+          - $ref: '#/components/messages/TrafficAreaClosed'
+          - $ref: '#/components/messages/TrafficAreaClosureReverted'
+          - $ref: '#/components/messages/TrafficAreaReopened'
+          - $ref: '#/components/messages/TrafficAreaClearanceStalled'
 
 components:
   messages:
@@ -263,6 +276,94 @@ components:
             datacontenttype: application/json
             dataschema: urn:warehouse:amr-fleet-control:events:DeadlockDetected:v1
             data: {fleet_id: AMR1, deadlock_id: dl-1c2d, robots: [{manufacturer: EMU, serial_number: R1}, {manufacturer: EMU, serial_number: R2}], node_ids: [M2, M1], detected_at: '2026-11-20T08:06:00Z'}
+    TrafficAreaClosed:
+      x-no-consumer-reason: "pending: material-flow-control area restrictions declare this type when that change lands"
+      name: TrafficAreaClosed
+      title: Traffic area closed
+      summary: The area is clear, no robot is inside and it is CLOSED to traffic.
+      description: '`type` = `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed`; subject and key = the area id, so every fact of one area keeps its order on one partition. For material-flow-control (area restrictions). `handoff_point_ids` are the handoff points inside the area.'
+      contentType: application/cloudevents+json
+      tags: [{name: trafficarea}]
+      payload: {$ref: '#/components/schemas/TrafficAreaClosedEvent'}
+      examples:
+        - name: hall-a
+          summary: Hall A closed once its last robot left.
+          payload:
+            specversion: '1.0'
+            id: a1111111-2222-4333-8444-555555555555
+            source: /warehouse/amr-fleet-control
+            type: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed
+            subject: hall-a
+            time: '2026-11-20T08:07:00Z'
+            datacontenttype: application/json
+            dataschema: urn:warehouse:amr-fleet-control:events:TrafficAreaClosed:v1
+            data: {fleet_id: AMR1, area_id: hall-a, closure_id: cl-1c2d, map_version: v1, handoff_point_ids: [H1, H2], closed_at: '2026-11-20T08:07:00Z'}
+    TrafficAreaClosureReverted:
+      x-no-consumer-reason: "pending: material-flow-control area restrictions declare this type when that change lands"
+      name: TrafficAreaClosureReverted
+      title: Traffic area closure reverted
+      summary: A CLOSED area has a robot inside again, so it is CLEARING once more.
+      description: '`type` = `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted`; subject and key = the area id, so every fact of one area keeps its order on one partition. For material-flow-control (area restrictions). `robots_inside` is the robots physically in the area when the fact was raised. `handoff_point_ids` are the handoff points inside the area.'
+      contentType: application/cloudevents+json
+      tags: [{name: trafficarea}]
+      payload: {$ref: '#/components/schemas/TrafficAreaClosureRevertedEvent'}
+      examples:
+        - name: hall-a
+          summary: EMU/R2 entered closed Hall A.
+          payload:
+            specversion: '1.0'
+            id: a2111111-2222-4333-8444-555555555555
+            source: /warehouse/amr-fleet-control
+            type: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted
+            subject: hall-a
+            time: '2026-11-20T08:08:00Z'
+            datacontenttype: application/json
+            dataschema: urn:warehouse:amr-fleet-control:events:TrafficAreaClosureReverted:v1
+            data: {fleet_id: AMR1, area_id: hall-a, closure_id: cl-1c2d, map_version: v1, handoff_point_ids: [H1, H2], robots_inside: [{manufacturer: EMU, serial_number: R2}], reverted_at: '2026-11-20T08:08:00Z'}
+    TrafficAreaReopened:
+      x-no-consumer-reason: "pending: material-flow-control area restrictions declare this type when that change lands"
+      name: TrafficAreaReopened
+      title: Traffic area reopened
+      summary: A CLEARING or CLOSED area was reopened by command; traffic is allowed again.
+      description: '`type` = `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened`; subject and key = the area id, so every fact of one area keeps its order on one partition. For material-flow-control (area restrictions). `handoff_point_ids` are the handoff points inside the area.'
+      contentType: application/cloudevents+json
+      tags: [{name: trafficarea}]
+      payload: {$ref: '#/components/schemas/TrafficAreaReopenedEvent'}
+      examples:
+        - name: hall-a
+          summary: Hall A reopened by command.
+          payload:
+            specversion: '1.0'
+            id: a3111111-2222-4333-8444-555555555555
+            source: /warehouse/amr-fleet-control
+            type: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened
+            subject: hall-a
+            time: '2026-11-20T08:09:00Z'
+            datacontenttype: application/json
+            dataschema: urn:warehouse:amr-fleet-control:events:TrafficAreaReopened:v1
+            data: {fleet_id: AMR1, area_id: hall-a, closure_id: cl-1c2d, map_version: v1, handoff_point_ids: [H1, H2], reopened_at: '2026-11-20T08:09:00Z'}
+    TrafficAreaClearanceStalled:
+      x-no-consumer-reason: "pending: exception-management opens a case on this type when that change lands"
+      name: TrafficAreaClearanceStalled
+      title: Traffic area clearance stalled
+      summary: A CLEARING area still has robots inside after the clearance timeout; published once per CLEARING period.
+      description: '`type` = `com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClearanceStalled`; subject and key = the area id, so every fact of one area keeps its order on one partition. For exception-management. `robots_inside` is the robots physically in the area when the fact was raised. `handoff_point_ids` are the handoff points inside the area.'
+      contentType: application/cloudevents+json
+      tags: [{name: trafficarea}]
+      payload: {$ref: '#/components/schemas/TrafficAreaClearanceStalledEvent'}
+      examples:
+        - name: hall-a
+          summary: EMU/R2 is still inside Hall A after the timeout.
+          payload:
+            specversion: '1.0'
+            id: a4111111-2222-4333-8444-555555555555
+            source: /warehouse/amr-fleet-control
+            type: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClearanceStalled
+            subject: hall-a
+            time: '2026-11-20T08:10:00Z'
+            datacontenttype: application/json
+            dataschema: urn:warehouse:amr-fleet-control:events:TrafficAreaClearanceStalled:v1
+            data: {fleet_id: AMR1, area_id: hall-a, closure_id: cl-1c2d, map_version: v1, handoff_point_ids: [H1, H2], robots_inside: [{manufacturer: EMU, serial_number: R2}], stalled_at: '2026-11-20T08:10:00Z'}
   schemas:
     # carry (Task 13 review): every required id, the robot fields, map_version and node_ids items carry minLength: 1, so the contract is no looser than plan 04's consumer, which dead-letters empty values.
     CloudEventEnvelope:
@@ -342,6 +443,38 @@ components:
           properties:
             type: {type: string, const: com.warehouse.wes.amr-fleet-control.fleetmap.DeadlockDetected}
             data: {$ref: '#/components/schemas/DeadlockDetected'}
+    TrafficAreaClosedEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEventEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            type: {type: string, const: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosed}
+            data: {$ref: '#/components/schemas/TrafficAreaClosed'}
+    TrafficAreaClosureRevertedEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEventEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            type: {type: string, const: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClosureReverted}
+            data: {$ref: '#/components/schemas/TrafficAreaClosureReverted'}
+    TrafficAreaReopenedEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEventEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            type: {type: string, const: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaReopened}
+            data: {$ref: '#/components/schemas/TrafficAreaReopened'}
+    TrafficAreaClearanceStalledEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEventEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            type: {type: string, const: com.warehouse.wes.amr-fleet-control.trafficarea.TrafficAreaClearanceStalled}
+            data: {$ref: '#/components/schemas/TrafficAreaClearanceStalled'}
     LegAssigned:
       type: object
       additionalProperties: false
@@ -437,3 +570,49 @@ components:
         robots: {type: array, minItems: 2, items: {$ref: '#/components/schemas/Robot'}}
         node_ids: {type: array, minItems: 2, items: {type: string, minLength: 1}, description: "node_ids[i] is the node robots[i] waits for."}
         detected_at: {type: string, format: date-time}
+    TrafficAreaClosed:
+      type: object
+      additionalProperties: false
+      required: [fleet_id, area_id, closure_id, map_version, handoff_point_ids, closed_at]
+      properties:
+        fleet_id: {type: string, minLength: 1}
+        area_id: {type: string, minLength: 1}
+        closure_id: {type: string, minLength: 1}
+        map_version: {type: string, minLength: 1, description: The map version the area belongs to (e.g. v1).}
+        handoff_point_ids: {type: array, items: {type: string, minLength: 1}, description: "The handoff points inside the area; empty when it holds none."}
+        closed_at: {type: string, format: date-time}
+    TrafficAreaClosureReverted:
+      type: object
+      additionalProperties: false
+      required: [fleet_id, area_id, closure_id, map_version, handoff_point_ids, robots_inside, reverted_at]
+      properties:
+        fleet_id: {type: string, minLength: 1}
+        area_id: {type: string, minLength: 1}
+        closure_id: {type: string, minLength: 1}
+        map_version: {type: string, minLength: 1, description: The map version the area belongs to (e.g. v1).}
+        handoff_point_ids: {type: array, items: {type: string, minLength: 1}, description: "The handoff points inside the area; empty when it holds none."}
+        robots_inside: {type: array, items: {$ref: '#/components/schemas/Robot'}, description: "The robots physically in the area when the fact was raised; empty when none."}
+        reverted_at: {type: string, format: date-time}
+    TrafficAreaReopened:
+      type: object
+      additionalProperties: false
+      required: [fleet_id, area_id, closure_id, map_version, handoff_point_ids, reopened_at]
+      properties:
+        fleet_id: {type: string, minLength: 1}
+        area_id: {type: string, minLength: 1}
+        closure_id: {type: string, minLength: 1}
+        map_version: {type: string, minLength: 1, description: The map version the area belongs to (e.g. v1).}
+        handoff_point_ids: {type: array, items: {type: string, minLength: 1}, description: "The handoff points inside the area; empty when it holds none."}
+        reopened_at: {type: string, format: date-time}
+    TrafficAreaClearanceStalled:
+      type: object
+      additionalProperties: false
+      required: [fleet_id, area_id, closure_id, map_version, handoff_point_ids, robots_inside, stalled_at]
+      properties:
+        fleet_id: {type: string, minLength: 1}
+        area_id: {type: string, minLength: 1}
+        closure_id: {type: string, minLength: 1}
+        map_version: {type: string, minLength: 1, description: The map version the area belongs to (e.g. v1).}
+        handoff_point_ids: {type: array, items: {type: string, minLength: 1}, description: "The handoff points inside the area; empty when it holds none."}
+        robots_inside: {type: array, items: {$ref: '#/components/schemas/Robot'}, description: "The robots physically in the area when the fact was raised; empty when none."}
+        stalled_at: {type: string, format: date-time}
