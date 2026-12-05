@@ -23,11 +23,17 @@ type Plans struct {
 
 // PlanNode is one node of a collected plan.
 type PlanNode struct {
-	NodeType  string     `json:"Node Type"`
-	Relation  string     `json:"Relation Name"`
-	Index     string     `json:"Index Name"`
-	IndexCond string     `json:"Index Cond"`
-	Plans     []PlanNode `json:"Plans"`
+	NodeType  string `json:"Node Type"`
+	Relation  string `json:"Relation Name"`
+	Alias     string `json:"Alias"`
+	Index     string `json:"Index Name"`
+	IndexCond string `json:"Index Cond"`
+	// ActualRows, RowsRemoved and Loops are the executed counts, present when the pool's sessions also set
+	// auto_explain.log_analyze: the rows a node answered per loop, the rows its filters dropped per loop, and its loops.
+	ActualRows  float64    `json:"Actual Rows"`
+	RowsRemoved float64    `json:"Rows Removed by Filter"`
+	Loops       float64    `json:"Actual Loops"`
+	Plans       []PlanNode `json:"Plans"`
 }
 
 func (p *Plans) notice(_ *pgconn.PgConn, n *pgconn.Notice) {
