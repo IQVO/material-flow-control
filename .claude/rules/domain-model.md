@@ -51,7 +51,7 @@ come with ADR 0009's later changes). Full types in ADR 0003; never invent a type
 
 RequestTransport, CancelTransport, ResolveClarification; OnContainerStored, OnContainerPresented,
 OnStorageJobFailed, OnEquipmentStateChanged, OnAsrsCapacityChanged; OnLegAssigned, OnContainerPickedUp,
-OnLegCompleted, OnLegFailed, OnFleetCapacityChanged; RequestRestriction, LiftRestriction; DispatchDue; Tick; queries
+OnLegCompleted, OnLegFailed, OnFleetCapacityChanged; RequestRestriction, LiftRestriction; DispatchDue; Tick; TickRestrictions; queries
 Transport, Track, Station, Subsystems, Order (internal view), Restriction, OpenRestrictions, PreviewRestriction.
 
 ## Conventions
@@ -61,4 +61,6 @@ Transport, Track, Station, Subsystems, Order (internal view), Restriction, OpenR
 - A fact for an unknown reference changes no order; a physical fact still moves the container's track.
 - A leg into a restricted automation area is held by the dispatcher, never called; an accepted unpicked leg is
   cancelled through `CancelForArea`.
+- The area close and reopen are the only subsystem calls the dispatcher does not make: the tick sends them outside
+  any unit of work, the flow lock is taken only to record the answer.
 - Tests assert exact statuses, reasons, positions and queue order.
