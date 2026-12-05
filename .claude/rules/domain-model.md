@@ -51,8 +51,9 @@ come with ADR 0009's later changes). Full types in ADR 0003; never invent a type
 
 RequestTransport, CancelTransport, ResolveClarification; OnContainerStored, OnContainerPresented,
 OnStorageJobFailed, OnEquipmentStateChanged, OnAsrsCapacityChanged; OnLegAssigned, OnContainerPickedUp,
-OnLegCompleted, OnLegFailed, OnFleetCapacityChanged; RequestRestriction, LiftRestriction; DispatchDue; Tick; TickRestrictions; queries
-Transport, Track, Station, Subsystems, Order (internal view), Restriction, OpenRestrictions, PreviewRestriction.
+OnLegCompleted, OnLegFailed, OnFleetCapacityChanged; RequestRestriction, LiftRestriction; DispatchDue; Tick;
+TickRestrictions; queries Transport, Track, Station, Subsystems, Order (internal view), Restriction, OpenRestrictions,
+PreviewRestriction.
 
 ## Conventions
 

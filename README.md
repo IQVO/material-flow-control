@@ -37,8 +37,8 @@ Five aggregates (`TransportRequest`, `TransportOrder`, `ContainerTrack`, `Statio
 `routing` and `capacity` packages are driven by one application `Service`. Every write runs in one Postgres unit of
 work that first takes the flow lock (`SELECT ... FOR UPDATE` on `flow_lock`), so writes from REST, Kafka facts, the
 dispatcher and the tick are serial. No subsystem call runs inside a transaction: a use case queues a
-`subsystem_commands` row and the dispatcher calls the subsystem with the command's `Idempotency-Key` after commit; the one exception is the area
-close and reopen, which the restriction tick sends outside any unit of work (ADR 0009).
+`subsystem_commands` row and the dispatcher calls the subsystem with the command's `Idempotency-Key` after commit; the
+one exception is the area close and reopen, which the restriction tick sends outside any unit of work (ADR 0009).
 Postgres tables: `flow_lock`, `transport_requests`, `transport_orders`, `transport_legs`, `container_tracks`,
 `container_moves`, `station_queues`, `subsystem_capacities`, `equipment_units`, `subsystem_commands`,
 `processed_events`, `outbox_events`, `idempotency_keys`.

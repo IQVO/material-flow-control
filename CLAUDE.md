@@ -32,8 +32,9 @@ dispatcher, the outbox relay), `cmd/mcp` (read-only MCP on :8090), `cmd/a2a` (re
    This repo's own rules: (a) no equipment vocabulary (robot, node, shuttle, aisle, rack position, storage job,
    leg) in the relationship-1 REST bodies or the published events; (b) a leg starts only after the previous
    leg's handoff fact, and facts are matched by OUR leg reference, never by a subsystem id (ADR 0002); (c) no REST
-   call to a subsystem inside a unit of work: enqueue a `subsystem_commands` row, the dispatcher calls; the one exception is the area close and reopen, which the
-   tick sends outside any unit of work under a stable key (ADR 0009); (d) every
+   call to a subsystem inside a unit of work: enqueue a `subsystem_commands` row, the dispatcher calls; the one
+   exception is the area close and reopen, which the tick sends outside any unit of work under a stable key (ADR
+   0009); (d) every
    write unit of work takes the flow lock first; (e) the four transport rejections are replay class OUTCOME;
    (f) Kafka consumers: FetchMessage + commit after handling, inbox claim in the same unit of work, DLQ, groups
    from env; (g) one replica of `cmd/api`; `cmd/mcp` and `cmd/a2a` are read-only (authority L1).

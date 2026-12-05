@@ -144,7 +144,10 @@ and the service never lifts a restriction without an answer of the producer or i
 never reached the producer therefore ends by itself at the deadline; it is not a record without an exit.
 
 While a restriction is stalled, nothing else changes: the flow policy still holds legs and refuses requests for the
-area, and the tick keeps calling at `AREA_COMMAND_RETRY_SECONDS` while a call is still due.
+area, and the tick keeps calling at `AREA_COMMAND_RETRY_SECONDS` while a call is still due. A stall does not stop the
+retries: a stalled restriction whose close or reopen went unanswered or was refused as retryable (a refusal for good
+is not sent again) is called again every `AREA_COMMAND_RETRY_SECONDS`, one call per restriction per interval, until it
+is lifted or the producer answers; a producer that comes back is reached with no action of yours.
 
 ## LEG_TIMEOUT failures
 
