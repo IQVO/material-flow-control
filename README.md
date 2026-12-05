@@ -33,7 +33,7 @@ Hexagonal Go service with three binaries:
 | `cmd/mcp` | `:8090` | read-only MCP server (Streamable HTTP, stateless): `get_transport`, `get_container_track`, `get_station`, `list_subsystems`, `list_equipment_units` (authority L1) |
 | `cmd/a2a` | `:8093` | read-only A2A agent (JSON-RPC 2.0): `transport_status`, `container_position`, `station_queue`, `subsystem_capacity`, `equipment_units` (authority L1) |
 
-Four aggregates (`TransportRequest`, `TransportOrder`, `ContainerTrack`, `StationQueue`) and the pure `layout`,
+Five aggregates (`TransportRequest`, `TransportOrder`, `ContainerTrack`, `StationQueue`, `AreaRestriction`) and the pure `layout`,
 `routing` and `capacity` packages are driven by one application `Service`. Every write runs in one Postgres unit of
 work that first takes the flow lock (`SELECT ... FOR UPDATE` on `flow_lock`), so writes from REST, Kafka facts, the
 dispatcher and the tick are serial. No subsystem call runs inside a transaction: a use case queues a
