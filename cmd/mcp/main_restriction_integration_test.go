@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -60,7 +61,7 @@ func count(t *testing.T, url, query string) int {
 // the same restriction and writes nothing.
 func TestAnExecutedRestrictionIsOneRowAndTwoEventsAndARetryAddsNone(t *testing.T) {
 	url := pgtest.URL(t)
-	handler, closeAll, err := buildHandler(context.Background(), config{DatabaseURL: url, MigrationsURL: url, LayoutFile: areaLayoutFile(t)}, quiet())
+	handler, closeAll, err := buildHandler(context.Background(), config{DatabaseURL: url, MigrationsURL: url, LayoutFile: areaLayoutFile(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,6 +111,18 @@ func TestAnExecutedRestrictionIsOneRowAndTwoEventsAndARetryAddsNone(t *testing.T
 		t.Fatalf("the retry changed the store: %d restrictions, %d outbox rows", r, o)
 	}
 
+	// A second restriction in the other area writes its own fact: the event ids come from the system, never one value.
+	second := callTool(t, session, "request_area_restriction", `{"area":"GTP","reason":"a jam at the station","requestedBy":"supervisor-1","dryRun":false,"restrictionId":"ar-2"}`)
+	if second["restriction"].(map[string]any)["area"] != "GTP" {
+		t.Fatalf("the second area answered %v", second)
+	}
+	if r, o := rows(); r != 2 || o != 4 {
+		t.Fatalf("two restrictions wrote %d restrictions and %d outbox rows, want 2 and 4", r, o)
+	}
+	if n := count(t, url, `SELECT count(DISTINCT event_id) FROM outbox_events`); n != 2 {
+		t.Fatalf("the four outbox rows carry %d event ids, want 2", n)
+	}
+
 	lift := callTool(t, session, "lift_area_restriction", `{"restrictionId":"ar-1","requestedBy":"supervisor-2","dryRun":false}`)
 	if got := lift["restriction"].(map[string]any); got["status"] != "LIFTING" || got["liftedBy"] != "supervisor-2" {
 		t.Fatalf("the lift answered %v", lift)
@@ -117,7 +130,24 @@ func TestAnExecutedRestrictionIsOneRowAndTwoEventsAndARetryAddsNone(t *testing.T
 	if n := count(t, url, `SELECT count(*) FROM area_restrictions WHERE restriction_id = 'ar-1' AND status = 'LIFTING'`); n != 1 {
 		t.Fatalf("the stored restriction is not LIFTING")
 	}
-	if r, o := rows(); r != 1 || o != 2 {
+	if r, o := rows(); r != 2 || o != 4 {
 		t.Fatalf("a lift raises nothing until the producer confirms: %d restrictions, %d outbox rows", r, o)
+	}
+}
+
+// A write pool that cannot be opened is a boot error that names it, whatever the read side says.
+func TestAWritePoolThatCannotBeOpenedFailsBootNamingIt(t *testing.T) {
+	url := pgtest.URL(t)
+	cfg := config{DatabaseURL: "postgres://127.0.0.1:1/mfc?connect_timeout=2", MigrationsURL: url, LayoutFile: areaLayoutFile(t)}
+	if h, closeAll, err := buildHandler(context.Background(), cfg); err == nil || h != nil || closeAll != nil || !strings.Contains(err.Error(), "write pool") {
+		t.Fatalf("buildHandler = %v, %v, %v; want an error naming the write pool", h, closeAll != nil, err)
+	}
+}
+
+// A service that cannot be built (no layout) is an error, never a seam that fails at the first approved call.
+func TestAServiceThatCannotBeBuiltIsAnErrorAndNoSeam(t *testing.T) {
+	svc, closeWrites, err := buildWrites(context.Background(), config{DatabaseURL: pgtest.URL(t)}, nil)
+	if err == nil || svc != nil || closeWrites != nil {
+		t.Fatalf("buildWrites without a layout = %v, %v, %v", svc, closeWrites != nil, err)
 	}
 }

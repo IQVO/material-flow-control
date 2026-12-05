@@ -100,7 +100,7 @@ func TestTheReadToolsAndADryRunWriteNothing(t *testing.T) {
 	url := pgtest.URL(t)
 	seedPick(t, url)
 	before, sums := rowCounts(t, url), tableFingerprints(t, url)
-	handler, closeAll, err := buildHandler(context.Background(), config{DatabaseURL: url, MigrationsURL: url, LayoutFile: layoutFile}, quiet())
+	handler, closeAll, err := buildHandler(context.Background(), config{DatabaseURL: url, MigrationsURL: url, LayoutFile: layoutFile})
 	if err != nil {
 		t.Fatal(err)
 	}

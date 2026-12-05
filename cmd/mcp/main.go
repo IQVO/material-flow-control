@@ -115,7 +115,7 @@ func run(w io.Writer, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	handler, closeAll, err := buildHandler(ctx, cfg, log)
+	handler, closeAll, err := buildHandler(ctx, cfg)
 	if err != nil {
 		_ = ln.Close()
 		return err
@@ -127,8 +127,8 @@ func run(w io.Writer, getenv func(string) string) error {
 }
 
 // buildHandler loads the layout once, runs the migrations, wires the read side and the write side over it and returns the
-// MCP handler and the function that closes both pools.
-func buildHandler(ctx context.Context, cfg config, log *slog.Logger) (http.Handler, func(), error) {
+// MCP handler and the function that closes both pools. A boot error ends the process, so a failed step closes nothing.
+func buildHandler(ctx context.Context, cfg config) (http.Handler, func(), error) {
 	l, err := prepare(cfg)
 	if err != nil {
 		return nil, nil, err
@@ -137,18 +137,21 @@ func buildHandler(ctx context.Context, cfg config, log *slog.Logger) (http.Handl
 	if err != nil {
 		return nil, nil, err
 	}
-	writes, closeWrites, err := buildWrites(ctx, cfg, l, log)
+	writes, closeWrites, err := buildWrites(ctx, cfg, l)
 	if err != nil {
-		closeReads()
 		return nil, nil, err
 	}
+	handler, err := newHandler(reads, writes)
+	return handler, func() { closeReads(); closeWrites() }, err
+}
+
+// newHandler is the Streamable HTTP handler of the MCP server over the two sides.
+func newHandler(reads inboundmcp.Reads, writes inboundmcp.RestrictionWrites) (http.Handler, error) {
 	server, err := inboundmcp.NewServer(inboundmcp.Deps{Reads: reads, Writes: writes})
 	if err != nil {
-		closeReads()
-		closeWrites()
-		return nil, nil, err
+		return nil, err
 	}
-	return inboundmcp.Handler(server), func() { closeReads(); closeWrites() }, nil
+	return inboundmcp.Handler(server), nil
 }
 
 // prepare loads the layout and runs the idempotent migrations (this binary may boot before cmd/api).
@@ -183,17 +186,16 @@ func buildReads(ctx context.Context, cfg config, l *layout.Layout) (*usecases.Re
 // buildWrites wires the application Service that the two authority L3 tools write through (ADR 0010) and returns it as the
 // seam the adapter names, over a second, read-write pool: the unit of work, the flow lock, the repositories, the command
 // outbox, the inbox and the event sink.
-// There is no subsystem client, no kicker and no metrics, and nothing is started: the rows these use cases commit (the
+// It logs through the default logger run installs. There is no subsystem client, no kicker and no metrics, and nothing is started: the rows these use cases commit (the
 // restriction, its events in the outbox and the leg cancellations in the command outbox) are executed and published by
 // cmd/api, the one replica that runs the dispatcher, the relay and the restriction tick. The only tunable the two use
 // cases read is the deadline of the cancellation command; its default equals cmd/api's LEG_REQUEST_DEADLINE_SECONDS default.
-func buildWrites(ctx context.Context, cfg config, l *layout.Layout, log *slog.Logger) (inboundmcp.RestrictionWrites, func(), error) {
+func buildWrites(ctx context.Context, cfg config, l *layout.Layout) (inboundmcp.RestrictionWrites, func(), error) {
 	pool, err := postgres.NewPool(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return nil, nil, fmt.Errorf("postgres (write pool): %w", err)
 	}
 	if err := pool.Ping(ctx); err != nil { // fail at boot, not at the first approved request
-		pool.Close()
 		return nil, nil, fmt.Errorf("postgres (write pool): %w", err)
 	}
 	svc, err := usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: postgres.NewUnitOfWork(pool),
@@ -201,9 +203,8 @@ func buildWrites(ctx context.Context, cfg config, l *layout.Layout, log *slog.Lo
 		Tracks: postgres.NewTracks(pool), Stations: postgres.NewStations(pool), Capacities: postgres.NewCapacities(pool),
 		Units: postgres.NewUnits(pool), Commands: postgres.NewCommands(pool), Restrictions: postgres.NewRestrictions(pool),
 		Inbox: postgres.NewProcessedEvents(pool), Sink: events.NewSink(postgres.NewOutboxRepo(pool), system.IDs{}.NewID),
-		Clock: system.Clock{}, IDs: system.IDs{}, Log: log})
+		Clock: system.Clock{}, IDs: system.IDs{}})
 	if err != nil {
-		pool.Close()
 		return nil, nil, err
 	}
 	return svc, pool.Close, nil
