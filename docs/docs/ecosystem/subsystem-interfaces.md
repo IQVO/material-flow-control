@@ -36,6 +36,15 @@ Base `AMR_FLEET_CONTROL_URL` (in-cluster `http://amr-fleet-control.warehouse-sys
 | --- | --- | --- |
 | `REQUEST_LEG` MOVE | `POST /fleets/{fleetId}/legs` `{container_id, from_handoff_point_id, to_handoff_point_id, reference?}` (`reference` omitted when empty) | `202` `Leg` (`leg_id`) |
 | `CANCEL_LEG` | `POST /fleets/{fleetId}/legs/{legId}/cancellation` | `200` / `202` |
+| close an area (a person wants to enter) | `POST /fleets/{fleetId}/area-closures` `{closure_id, area_id, reason}`, `Idempotency-Key: close-area-<restriction id>`; `closure_id` is this context's restriction id | `202` `AreaClosure` (`CLEARING`, then `CLOSED`; `closure_id`) |
+| reopen the area | `POST /fleets/{fleetId}/area-closures/{closureId}/reopening`, no body, `Idempotency-Key: reopen-area-<restriction id>` | `200` `AreaClosure` (`OPEN`; also for a closure already `OPEN`) |
+
+The two area calls are sent by the restriction tick outside any unit of work (ADR 0009), retried every
+`AREA_COMMAND_RETRY_SECONDS` until accepted. Their refusals are all RETRYABLE at the client: `area-already-closing` (409,
+another closure holds the area; the tick classifies it as closing), `area-not-found` (422, the area is absent from the
+running map version) and `closure-not-found` (404; a reopening counts as accepted only after this context's own request
+for that closure id was answered). `area-closed` is the answer of a leg request into a closing area and is RETRYABLE too. `invalid-parameter` (400: a closure id another area holds, a reopened id replayed,
+a blank or over-long reason) is FINAL.
 
 RETRYABLE refusals: `handoff-unreachable`, `container-busy`, `fleet-unavailable`, `leg-not-cancellable`, `leg-ended`,
 `unknown-handoff-point`, `fleet-not-found`, `robot-not-found` (plan 03 ruling P3-R13). A test holds `amr.Retryable`

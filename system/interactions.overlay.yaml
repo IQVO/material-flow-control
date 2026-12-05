@@ -247,6 +247,38 @@ interactions:
       purpose: "Ask amr-fleet-control to cancel the leg of a cancelled or timed-out transport (CANCEL_LEG command)."
       criticality: degradable
       onFailure: "cancellation retried, then given up: the transport keeps its current outcome"
+  - id: tick-call-amr-close-area
+    technology: rest
+    operation:
+      asset: amr-fleet-control/openapi
+      id: requestAreaClosure
+      effect: write
+      rest: { method: POST, path: "/fleets/{fleetId}/area-closures" }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: schedule, ref: TickRestrictions, actor: system }
+      purpose: "Ask amr-fleet-control to close one traffic area while a person is to enter it (the restriction id is the closure id)."
+      criticality: degradable
+      onFailure: "retried every AREA_COMMAND_RETRY_SECONDS until accepted; a refused or late close stalls the restriction"
+  - id: tick-call-amr-reopen-area
+    technology: rest
+    operation:
+      asset: amr-fleet-control/openapi
+      id: reopenAreaClosure
+      effect: write
+      rest: { method: POST, path: "/fleets/{fleetId}/area-closures/{closureId}/reopening" }
+    business:
+      capability: flow.area-restriction
+      process: area-restriction
+      useCase: Service
+      triggers:
+        - { kind: schedule, ref: TickRestrictions, actor: system }
+      purpose: "Ask amr-fleet-control to reopen the area of a lifted or revoked restriction."
+      criticality: degradable
+      onFailure: "retried every AREA_COMMAND_RETRY_SECONDS until accepted; a refused or late close stalls the restriction"
 
   - id: service-publish-area-restricted
     technology: event.publish
