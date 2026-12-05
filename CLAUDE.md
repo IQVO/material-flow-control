@@ -12,7 +12,7 @@ the WES consumes. It does NOT own what is in a container (inventory-storage), wh
 released (fulfillment-execution, wes-work-planning), robot paths and traffic (amr-fleet-control), rack positions
 and shuttle scheduling (asrs-control), or the anomaly lifecycle (exception-management). Richest aggregate: package
 `transportorder`. Three binaries: `cmd/api` (REST on :8080, the two Kafka consumers, the subsystem command
-dispatcher, the outbox relay), `cmd/mcp` (read-only MCP on :8090), `cmd/a2a` (read-only A2A on :8093).
+dispatcher, the outbox relay), `cmd/mcp` (MCP on :8090: read-only tools and two authority L3 tools), `cmd/a2a` (read-only A2A on :8093).
 
 ## Hard rules (each one cost an incident or is fitness-tested)
 
@@ -37,7 +37,7 @@ dispatcher, the outbox relay), `cmd/mcp` (read-only MCP on :8090), `cmd/a2a` (re
    0009); (d) every
    write unit of work takes the flow lock first; (e) the four transport rejections are replay class OUTCOME;
    (f) Kafka consumers: FetchMessage + commit after handling, inbox claim in the same unit of work, DLQ, groups
-   from env; (g) one replica of `cmd/api`; `cmd/mcp` and `cmd/a2a` are read-only (authority L1).
+   from env; (g) one replica of `cmd/api`; `cmd/a2a` is read-only (authority L1); `cmd/mcp` is read-only except for the two authority L3 restriction tools (ADR 0010).
 6. **Events: CloudEvents 1.0 is MANDATORY** on every Kafka message produced or consumed (structured mode,
    no flat envelope, no dual-write, no dual-read, no envelope toggle; `TestNoEventEnvelopeToggleOrFlatEnvelope`).
    Build and decode ONLY through `internal/adapters/kafka/cloudevents/` (generated from

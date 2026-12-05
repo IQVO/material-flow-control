@@ -82,9 +82,12 @@ binaries, never a silent fallback to `info`.
 | `SERVICE_VERSION` | `dev` | `service.version` and the Agent Card version. |
 | `ENVIRONMENT` | `local` | `deployment.environment.name`. |
 
-The database access of `cmd/mcp` and `cmd/a2a` is read-only in code (ruling P4-R17): every transaction they begin
-is `BEGIN READ ONLY`, so a write fails with SQLSTATE 25006 whatever the DSN says (PgBouncer's transaction pooling may
-refuse a `default_transaction_read_only` startup parameter, so none is needed).
+The database access of `cmd/a2a`, and of the read tools of `cmd/mcp`, is read-only in code (ruling P4-R17): every
+transaction they begin is `BEGIN READ ONLY`, so a write fails with SQLSTATE 25006 whatever the DSN says (PgBouncer's
+transaction pooling may refuse a `default_transaction_read_only` startup parameter, so none is needed). `cmd/mcp` opens a
+second, read-write pool from the same `DATABASE_URL` for its two authority L3 restriction tools
+([ADR 0010](/docs/adr/0010-the-l3-restriction-tools)); it reads no tunable for them, and takes the defaults of
+`LEG_REQUEST_DEADLINE_SECONDS` and the area tunables.
 
 ## The material-flow layout file (decision D1)
 

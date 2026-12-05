@@ -4,10 +4,10 @@
 #
 # Outbound rest: the dispatcher (Service.DispatchDue, cmd/api dispatch loop) calls
 # asrs-control and amr-fleet-control REST (relationship 5 and 4, ADR 0005), one
-# interaction per distinct producer operation. No outbound mcp / a2a: cmd/mcp and
-# cmd/a2a are read-only (authority L1) and offer no write tool or skill, so no
-# transport or capacity event.publish interaction has an mcp / a2a trigger. The area restriction facts are
-# raised by REST routes and, once the agent write tools exist, by their MCP tools (ADR 0009).
+# interaction per distinct producer operation. No outbound mcp / a2a: cmd/a2a is read-only (authority L1), and the only write
+# tools of cmd/mcp are the two authority L3 restriction tools (ADR 0010), so no transport or capacity event.publish
+# interaction has an mcp / a2a trigger. The area restriction facts are raised by REST routes and by the MCP tools
+# request_area_restriction and lift_area_restriction (ADR 0009, ADR 0010).
 # Use cases: internal/application/usecases declares ONE application service
 # (type Service, plus the read-only type Reader); every use case is a method of
 # Service, so `Service` is the only valid useCase name and the entry point is

@@ -53,17 +53,21 @@ code also answers a POST.
 
 ## Codes only the agent surfaces answer
 
-The read-only MCP tools and A2A skills ([Agents](/docs/ecosystem/agents)) answer with the REST codes above wherever
+The MCP tools and A2A skills ([Agents](/docs/ecosystem/agents)) answer with the REST codes above wherever
 the outcome is shared (`transport-request-not-found`, `transport-request-expired`, `container-track-not-found`,
-`station-not-found`, `invalid-parameter`, `internal-error`). Four codes exist only there; they are reads, so nothing is stored and no
-replay class applies:
+`station-not-found`, `invalid-parameter`, `internal-error`). Eight codes exist only there; they are tool errors and
+reads, so nothing is stored and no replay class applies (the REST routes of the same outcomes keep the classes above):
 
 | Code | Status | Surface | Raised by |
 | --- | --- | --- | --- |
 | `asrs-not-found` | 404 | MCP `list_equipment_units`, A2A `equipment_units` | an `asrsId` the layout does not name (asrs-control's slug for the same outcome) |
 | `unknown-skill` | 400 | A2A | a `skill` id the Agent Card does not offer (its span is `a2a.skill unknown`) |
 | `malformed-skill-request` | 400 | A2A | a message with no parts, a first part that is not a skill request, invalid JSON, a trailing value or an inexact key, or no `skill` field |
-| `invalid-argument` | 400 | A2A, MCP | `arguments` that do not decode strictly (an unknown or inexact key, trailing data), or a required argument (`transportRequestId`, `containerId`, `stationId`, `asrsId`) that is missing or blank; on both surfaces an id blank after trimming (ids are trimmed before they are read) |
+| `invalid-argument` | 400 | A2A, MCP | `arguments` that do not decode strictly (an unknown or inexact key, trailing data), or a required argument (`transportRequestId`, `containerId`, `stationId`, `asrsId`, `area`, `restrictionId`, `requestedBy`) that is missing or blank; on both surfaces an id blank after trimming (ids are trimmed before they are read); on the two restriction tools also a request that fails validation (`ErrInvalidRestriction`: an id over 100 characters, a reason over 200, a bad requester) and an execution without `restrictionId` |
+| `unknown-area` | 422 | MCP `request_area_restriction` | an `area` the layout does not declare |
+| `area-already-restricted` | 409 | MCP `request_area_restriction` | the area already has an open restriction under another id |
+| `area-restriction-conflict` | 409 | MCP `request_area_restriction` | a `restrictionId` already used with another area, reason or requester |
+| `area-restriction-not-found` | 404 | MCP `request_area_restriction`, `lift_area_restriction` | a restriction id that does not exist (a dry run of the lift reads it too) |
 
 An MCP tool error is an `isError` result `<code>: <detail>`; an A2A problem is the envelope's `problem` (`type`
 `https://errors.material-flow-control.warehouse-systems.dev/<code>`, `title`, `status`, `code`, `detail`).

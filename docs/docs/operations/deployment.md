@@ -20,7 +20,8 @@ The api Deployment runs **exactly one replica** with `strategy: Recreate`, and t
 `replicaCount`. The dispatcher (`subsystem_commands` is read without `SKIP LOCKED`) and the two fact consumers assume
 one process (decision D19). The flow lock keeps a second process correct, but a second dispatcher would race the first
 on the same due commands. `cmd/mcp` and
-`cmd/a2a` are read-only and may scale.
+`cmd/a2a` do not run the dispatcher, the relay or a consumer and may scale (`cmd/a2a` is read-only; `cmd/mcp` writes only
+through its two restriction tools, below).
 
 `terminationGracePeriodSeconds` must cover the shutdown sequence of the [Runbook](/docs/operations/runbook#shutdown):
 the 10 s HTTP drain overlapping the consumers' close and one relay pass (Kafka writes with 10 s timeouts, 2 attempts),
@@ -44,9 +45,26 @@ The mcp and a2a Deployments mount the same layout item and set exactly what thei
 `DATABASE_URL` and `MIGRATIONS_DATABASE_URL` (from the Secret), `LOG_LEVEL`, `SERVICE_VERSION`, `ENVIRONMENT`,
 `OTEL_SERVICE_NAME` (`material-flow-control-mcp` / `-a2a`), `OTEL_EXPORTER_OTLP_ENDPOINT` and `MCP_ADDR` / `A2A_ADDR` (plus
 `A2A_AGENT_URL`, by default `http://<release>-a2a.<namespace>.svc.cluster.local:8093/`); never `KAFKA_BROKERS` nor a
-subsystem URL. Their database access is read-only in code (ruling P4-R17): every transaction they begin is
-`BEGIN READ ONLY`, so a write fails with SQLSTATE 25006 even through PgBouncer's transaction pooling, which may refuse
-a `default_transaction_read_only` startup parameter. The DSN needs no read-only option.
+subsystem URL. The database access of `cmd/a2a`, and of the read tools of `cmd/mcp`, is read-only in code (ruling P4-R17):
+every transaction they begin is `BEGIN READ ONLY`, so a write fails with SQLSTATE 25006 even through PgBouncer's
+transaction pooling, which may refuse a `default_transaction_read_only` startup parameter. The DSN needs no read-only
+option. `cmd/mcp` opens a second pool for the two authority L3 restriction tools ([ADR 0010](/docs/adr/0010-the-l3-restriction-tools)),
+so the role in its `DATABASE_URL` must be able to write the tables `cmd/api` writes (the Secret it shares with `cmd/api`
+does). That pool commits the restriction, its events and the leg cancellations; the rows are executed and published by
+`cmd/api`, so an agent-initiated restriction takes effect only while `cmd/api` runs.
+
+## Release order and rollback
+
+Migration `0003_area_restrictions` only adds a table, `area_restrictions`. An image that does not know the table keeps
+running on a database that has it, as long as it is already running. An image older than `0003` that is RESTARTED on a
+migrated database refuses to boot (`no migration found for version 3`): `cmd/api`, `cmd/mcp` and `cmd/a2a` treat that as
+fatal. So a rollback to an older image needs `0003.down.sql` applied first (it is a `DROP TABLE`, safe while nothing wrote
+the table; once a restriction exists it deletes that record), the same as for `0002`. The order of a release is therefore:
+migrate, start the new image; never roll the image back below `0003` without the down migration.
+
+With the chart's default layout, which declares no `areas:`, the new image answers the restriction routes and tools but
+every request is `unknown-area` and every traffic-area fact is skipped; the infra layout must declare the automation
+areas, bound to the AMR map's area ids, before a restriction can be requested.
 
 Probes: startup `GET /healthz` (2 s period, 30 failures: the boot runs the migrations and dials Kafka first),
 liveness `GET /healthz`, readiness `GET /readyz` on `:8080`. The agents probe `GET /healthz` on their own port.
