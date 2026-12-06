@@ -55,7 +55,7 @@ in-test subsystem fake:
 | Subsystem | Release | Commit | Environment variable |
 | --- | --- | --- | --- |
 | `IQVO/equipment-emulator` | v0.1.0 | `b58201e` | `EQUIPMENT_EMULATOR_IMAGE` |
-| `IQVO/asrs-control` | v0.1.1 | `a3e172d` (the image the end-to-end tests run; `contracts/pinned.json` pins its contract copies at `65085f1`) | `ASRS_CONTROL_IMAGE` |
+| `IQVO/asrs-control` | v0.1.1 | `a3e172d` (the image the end-to-end tests run; `contracts/pinned.json` pins its contract copies at the commits it names) | `ASRS_CONTROL_IMAGE` |
 | `IQVO/amr-fleet-control` | v0.1.2 | `7459780` (the commit `contracts/pinned.json` pins) | `AMR_FLEET_CONTROL_IMAGE` |
 
 `AMR_FLEET_CONTROL_MAP` names amr-fleet-control's `config/map.example.yaml` at that commit; the test adds the nodes
