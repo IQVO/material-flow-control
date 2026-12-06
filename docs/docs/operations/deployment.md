@@ -2,7 +2,7 @@
 id: deployment
 title: "Deployment"
 sidebar_label: "Deployment"
-description: "How material-flow-control is deployed: one api replica and why, the layout ConfigMap, the read-only agent deployments (optionally one agents pod) and the Kong routes."
+description: "How material-flow-control is deployed: one api replica and why, the layout ConfigMap, the agent deployments (the A2A agent and the MCP read tools are read-only; the two MCP L3 tools write; optionally one agents pod) and the Kong routes."
 ---
 
 # Deployment
@@ -52,6 +52,8 @@ option. `cmd/mcp` opens a second pool for the two authority L3 restriction tools
 so the role in its `DATABASE_URL` must be able to write the tables `cmd/api` writes (the Secret it shares with `cmd/api`
 does). That pool commits the restriction, its events and the leg cancellations; the rows are executed and published by
 `cmd/api`, so an agent-initiated restriction takes effect only while `cmd/api` runs.
+If the database role of the mcp pod ever becomes read-only, boot still succeeds and the two tools fail at the first approved
+call with `internal-error` (the dry run and the read tools keep working), so check the role first when that call fails.
 
 ## Release order and rollback
 

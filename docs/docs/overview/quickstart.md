@@ -58,9 +58,12 @@ answer with `Idempotency-Replayed: true`. Progress arrives on `warehouse.materia
 (`TransportAccepted`, `ContainerArrivedAtStation`, `TransportCompleted`); `GET /transport-requests/task-1.1` is for
 operators, never for polling.
 
-## The read-only agents
+## The agents
 
 ```bash
 DATABASE_URL=$DATABASE_URL MFC_LAYOUT_FILE=config/flow-layout.example.yaml go run ./cmd/mcp
 DATABASE_URL=$DATABASE_URL MFC_LAYOUT_FILE=config/flow-layout.example.yaml A2A_AGENT_URL=http://localhost:8093/ go run ./cmd/a2a
 ```
+
+`cmd/a2a` and the five read tools of `cmd/mcp` only read; the two L3 restriction tools of `cmd/mcp` write, and only on an
+explicit `dryRun: false` (see [Agents](/docs/ecosystem/agents)).

@@ -12,7 +12,7 @@ description: "The three binaries and their ports, the hexagonal layout, the flow
 | Binary | Port | What it runs |
 | --- | --- | --- |
 | `cmd/api` | `:8080` (`ADDR`) | The relationship-1 REST interface, the two subsystem fact consumers (`warehouse.asrs-control.events`, `warehouse.amr-fleet-control.events`), the subsystem command dispatcher, the leg-timeout tick, the outbox relay and the hourly purge. One replica. |
-| `cmd/mcp` | `:8090` (`MCP_ADDR`) | The read-only MCP server (Streamable HTTP, stateless): five L1 tools, one resource, one prompt. |
+| `cmd/mcp` | `:8090` (`MCP_ADDR`) | The MCP server (Streamable HTTP, stateless): five L1 tools, two L3 restriction tools (the only writes of an agent surface), one resource, one prompt. |
 | `cmd/a2a` | `:8093` (`A2A_ADDR`) | The read-only A2A agent (JSON-RPC 2.0, Agent Card at `/.well-known/agent-card.json`): five L1 skills. |
 
 `cmd/mcp` and `cmd/a2a` wire only the read repositories and the layout into `usecases.Reader`: no unit of work, flow
@@ -71,7 +71,7 @@ flowchart LR
     CONS["fact consumers"]
     RELAY["outbox relay"]
     PG[("Postgres")]
-    MCP["cmd/mcp :8090 (read-only)"]
+    MCP["cmd/mcp :8090 (L1 reads, two L3 writes)"]
     A2A["cmd/a2a :8093 (read-only)"]
     API --> UC
     CONS --> UC

@@ -30,7 +30,7 @@ Hexagonal Go service with three binaries:
 | Binary | Port | Role |
 | --- | --- | --- |
 | `cmd/api` | `:8080` | the relationship-1 REST interface, the two subsystem fact consumers, the subsystem command dispatcher, the leg-timeout tick, the outbox relay |
-| `cmd/mcp` | `:8090` | read-only MCP server (Streamable HTTP, stateless): `get_transport`, `get_container_track`, `get_station`, `list_subsystems`, `list_equipment_units` (authority L1) |
+| `cmd/mcp` | `:8090` | MCP server (Streamable HTTP, stateless): five read tools `get_transport`, `get_container_track`, `get_station`, `list_subsystems`, `list_equipment_units` (authority L1) and two L3 tools `request_area_restriction`, `lift_area_restriction` (they write only on `dryRun: false`; [ADR 0010](docs/adr/0010-the-l3-restriction-tools.md)) |
 | `cmd/a2a` | `:8093` | read-only A2A agent (JSON-RPC 2.0): `transport_status`, `container_position`, `station_queue`, `subsystem_capacity`, `equipment_units` (authority L1) |
 
 Five aggregates (`TransportRequest`, `TransportOrder`, `ContainerTrack`, `StationQueue`, `AreaRestriction`) and the pure `layout`,
@@ -102,8 +102,9 @@ requires `Idempotency-Key`; errors are `application/problem+json` with a `code`;
 ## Helm chart
 
 `charts/material-flow-control`: one api Deployment (exactly one replica, `Recreate`, grace period 45 s), its Service,
-a ConfigMap with the environment and `flow-layout.yaml`, a Secret for the database URL; default-off read-only mcp and
-a2a Deployments (their transactions are `BEGIN READ ONLY`), the Kong routes `/api/material-flow-control`,
+a ConfigMap with the environment and `flow-layout.yaml`, a Secret for the database URL; default-off mcp and
+a2a Deployments (the a2a agent and the read tools of mcp run `BEGIN READ ONLY` transactions; the two L3 tools of mcp
+write through a second pool), the Kong routes `/api/material-flow-control`,
 `/api/mcp/material-flow-control` and `/api/a2a/material-flow-control`, and the KongPlugins `cors`, `prometheus` and
 `opentelemetry`. `agents.colocate` (default false; warehouse-infra ADR 0012) runs mcp and a2a as the two containers
 of one `material-flow-control-agents` Deployment when both are enabled; the `-mcp` / `-a2a` Services and routes keep

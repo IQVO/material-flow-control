@@ -171,6 +171,8 @@ func TestTheToolAndSkillCountsTheDocsStateAreTheAgentSurfacesCounts(t *testing.T
 		{sentence{"docs/docs/ecosystem/agents.md", `(\w+) L1 tools and (\w+) L1 skills`}, []int{l1, skills}},
 		{sentence{"docs/docs/ecosystem/agents.md", `plus (\w+) authority L3 restriction tools`}, []int{levels["L3"]}},
 		{sentence{"docs/adr/0010-the-l3-restriction-tools.md", `(\w+) L1 tools and (\w+) L3 tools on ` + "`cmd/mcp`"}, []int{l1, levels["L3"]}},
+		{sentence{"README.md", `MCP server [^|\n]*: (\w+) read tools [^|\n]*\(authority L1\) and (\w+) L3 tools`}, []int{l1, levels["L3"]}},
+		{sentence{"docs/docs/overview/architecture.md", `(\w+) L1 tools, (\w+) L3 restriction tools`}, []int{l1, levels["L3"]}},
 		{sentence{"internal/adapters/inbound/mcp/tools.go", `adds the (\w+) read-only tools`}, []int{l1}},
 		{sentence{"internal/adapters/inbound/mcp/tools_areas.go", `adds the (\w+) authority L3 tools`}, []int{levels["L3"]}},
 		{sentence{"internal/adapters/inbound/a2a/server.go", `its\n// (\w+) skills read`}, []int{skills}},
