@@ -123,10 +123,11 @@ func (d Deps) liftAreaRestriction(ctx context.Context, in liftAreaRestrictionInp
 	return areaToolOutput{Restriction: toRestriction(v)}, nil
 }
 
-// requesterIsAName is the check a lift makes of its requester before anything else: the rule of a restriction request
-// (1 to 128 characters, no control character), so that a dry run of a lift refuses the requester an execution refuses.
+// requesterIsAName is the check a lift makes of its requester (already trimmed) before anything else: the rule of a
+// restriction request (1 to 128 characters, no control character), so that a dry run of a lift refuses the requester an
+// execution refuses.
 func requesterIsAName(by string) error {
-	return usecases.RestrictionRequest{ID: "-", Area: "-", Reason: "-", RequestedBy: by}.Normalized().Validate()
+	return usecases.RestrictionRequest{ID: "-", Area: "-", Reason: "-", RequestedBy: by}.Validate()
 }
 
 // attribution is the InitiatedBy an agent write is stamped with: always via "mcp", plus the approval the caller names.
