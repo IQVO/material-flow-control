@@ -30,12 +30,19 @@ func (r RestrictionRequest) Normalized() RestrictionRequest {
 
 // Validate answers ErrInvalidRestriction for an id (longer than 100 runes), an area or a requester (longer than 128)
 // that is blank or holds a control character, and for a reason that is blank or longer than 200 runes.
-func (r RestrictionRequest) Validate() error {
+func (r RestrictionRequest) Validate() error { return r.validate(true) }
+
+// validate is the one place that owns the rules of a request; a dry run has no id to check unless the caller gave one.
+func (r RestrictionRequest) validate(withID bool) error {
 	for _, f := range []struct {
 		name, v string
 		limit   int
-	}{{"restriction_id", r.ID, arearestriction.MaxRestrictionIDLength}, {"area", r.Area, arearestriction.MaxIDLength},
-		{"requested_by", r.RequestedBy, arearestriction.MaxIDLength}} {
+		skip    bool
+	}{{"restriction_id", r.ID, arearestriction.MaxRestrictionIDLength, !withID}, {"area", r.Area, arearestriction.MaxIDLength, false},
+		{"requested_by", r.RequestedBy, arearestriction.MaxIDLength, false}} {
+		if f.skip {
+			continue
+		}
 		if err := checkName(f.name, f.v, f.limit); err != nil {
 			return err
 		}
@@ -207,10 +214,15 @@ type RestrictionPreview struct {
 	LegsHeld      int
 }
 
-// PreviewRestriction reads what a restriction of the area would do now: how many accepted legs it would ask to
-// cancel and how many legs the dispatcher would hold. It reads only.
-func (s *Service) PreviewRestriction(ctx context.Context, area string) (RestrictionPreview, error) {
-	a, ok := s.l.Area(area)
+// PreviewRestriction reads what the restriction of the request would do now: how many accepted legs it would ask to
+// cancel and how many legs the dispatcher would hold. It reads only, and it refuses what RequestRestriction refuses,
+// in the same order (the invalid request, then the unknown area); the id is checked only when the request names one.
+func (s *Service) PreviewRestriction(ctx context.Context, req RestrictionRequest) (RestrictionPreview, error) {
+	req = req.Normalized()
+	if err := req.validate(req.ID != ""); err != nil {
+		return RestrictionPreview{}, err
+	}
+	a, ok := s.l.Area(req.Area)
 	if !ok {
 		return RestrictionPreview{}, ErrUnknownArea
 	}

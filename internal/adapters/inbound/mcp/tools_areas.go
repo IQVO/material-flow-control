@@ -18,15 +18,15 @@ type RestrictionWrites interface {
 	RequestRestriction(ctx context.Context, req usecases.RestrictionRequest) (usecases.RestrictionView, error)
 	LiftRestriction(ctx context.Context, id, requestedBy string, via *arearestriction.InitiatedBy) (usecases.RestrictionView, error)
 	Restriction(ctx context.Context, id string) (usecases.RestrictionView, error)
-	PreviewRestriction(ctx context.Context, area string) (usecases.RestrictionPreview, error)
+	PreviewRestriction(ctx context.Context, req usecases.RestrictionRequest) (usecases.RestrictionPreview, error)
 }
 
 type requestAreaRestrictionInput struct {
 	Area          string `json:"area" jsonschema:"the automation area's name in the material-flow layout, e.g. RACK_FACE"`
 	Reason        string `json:"reason" jsonschema:"why automation must stay out, 1 to 200 characters"`
 	RequestedBy   string `json:"requestedBy" jsonschema:"the supervisor who asked for the restriction"`
-	RestrictionID string `json:"restrictionId,omitempty" jsonschema:"optional on a dry run; required to execute: the caller-minted restriction id (1 to 100 characters, no control characters); a retry of the same id answers the same restriction"`
-	DryRun        *bool  `json:"dryRun,omitempty" jsonschema:"optional: absent or true only previews the proposal and changes nothing; false executes it after a human approved it"`
+	RestrictionID string `json:"restrictionId,omitempty" jsonschema:"required to execute, checked on a dry run when given: the caller-minted restriction id (1 to 100 characters, no control characters); a retry of the same id answers the same restriction"`
+	DryRun        *bool  `json:"dryRun,omitempty" jsonschema:"optional: absent or true only previews the proposal (refusing what an execution would refuse) and changes nothing; false executes it after a human approved it"`
 	ProposalID    string `json:"proposalId,omitempty" jsonschema:"optional: the proposal the human approved, stamped into the events"`
 	ApprovedBy    string `json:"approvedBy,omitempty" jsonschema:"optional: who approved the proposal, stamped into the events"`
 	AgentID       string `json:"agentId,omitempty" jsonschema:"optional: the calling agent's id, stamped into the events"`
@@ -35,7 +35,7 @@ type requestAreaRestrictionInput struct {
 type liftAreaRestrictionInput struct {
 	RestrictionID string `json:"restrictionId" jsonschema:"the restriction id to lift"`
 	RequestedBy   string `json:"requestedBy" jsonschema:"the supervisor who asks to lift"`
-	DryRun        *bool  `json:"dryRun,omitempty" jsonschema:"optional: absent or true only shows the restriction as it is now and changes nothing; false lifts it after a human approved it"`
+	DryRun        *bool  `json:"dryRun,omitempty" jsonschema:"optional: absent or true only shows the restriction as it is now (refusing what an execution would refuse) and changes nothing; false lifts it after a human approved it"`
 	ProposalID    string `json:"proposalId,omitempty" jsonschema:"optional: the proposal the human approved, stamped into the events"`
 	ApprovedBy    string `json:"approvedBy,omitempty" jsonschema:"optional: who approved the proposal, stamped into the events"`
 	AgentID       string `json:"agentId,omitempty" jsonschema:"optional: the calling agent's id, stamped into the events"`
@@ -48,14 +48,14 @@ func (d Deps) registerAreaTools(server *mcp.Server) {
 	addTool(server, &mcp.Tool{Name: "request_area_restriction",
 		Description: "Request that automation stay out of an automation area so a person may enter (closes the bound fleet area " +
 			"through amr-fleet-control, refuses new transport requests to or from the area with DESTINATION_UNREACHABLE, holds legs " +
-			"not yet handed over and cancels accepted legs that have not picked up). Authority L3: dry_run (default) previews; " +
-			"dry_run false executes after a human approved the proposal. Not a safety function: a person is protected by the " +
+			"not yet handed over and cancels accepted legs that have not picked up). Authority L3: dry_run (default) previews and refuses " +
+			"what an execution refuses; dry_run false executes after a human approved the proposal. Not a safety function: a person is protected by the " +
 			"robot's own safety-rated scanner and stop circuit.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, IdempotentHint: true, DestructiveHint: &no, OpenWorldHint: &closedWorld},
 		Meta:        authorityMeta(authorityL3)}, d.requestAreaRestriction)
 	addTool(server, &mcp.Tool{Name: "lift_area_restriction",
 		Description: "Lift an area restriction: asks amr-fleet-control to reopen the area; automation flows again when it confirmed. " +
-			"Authority L3: dry_run (default) shows the restriction as it is now; dry_run false lifts it after a human approved. " +
+			"Authority L3: dry_run (default) shows the restriction as it is now and refuses what an execution refuses; dry_run false lifts it after a human approved. " +
 			"Idempotent by state: lifting a restriction that is lifting or lifted answers it unchanged. Not a safety function: a " +
 			"person is protected by the robot's own safety-rated scanner and stop circuit.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, IdempotentHint: true, DestructiveHint: &no, OpenWorldHint: &closedWorld},
@@ -70,20 +70,20 @@ func (d Deps) requestAreaRestriction(ctx context.Context, in requestAreaRestrict
 	if err != nil {
 		return areaToolOutput{}, err
 	}
+	via, err := attribution(in.ProposalID, in.ApprovedBy, in.AgentID)
+	if err != nil {
+		return areaToolOutput{}, err
+	}
+	id := strings.TrimSpace(in.RestrictionID)
 	if dryRun(in.DryRun) {
-		p, err := d.Writes.PreviewRestriction(ctx, area)
+		p, err := d.Writes.PreviewRestriction(ctx, usecases.RestrictionRequest{ID: id, Area: area, Reason: in.Reason, RequestedBy: in.RequestedBy})
 		if err != nil {
 			return areaToolOutput{}, mapError(ctx, err)
 		}
 		return areaToolOutput{DryRun: true, Proposal: toProposal(p)}, nil
 	}
-	id := strings.TrimSpace(in.RestrictionID)
 	if id == "" {
 		return areaToolOutput{}, toolError("invalid-argument", "restrictionId is required to execute")
-	}
-	via, err := attribution(in.ProposalID, in.ApprovedBy, in.AgentID)
-	if err != nil {
-		return areaToolOutput{}, err
 	}
 	v, err := d.Writes.RequestRestriction(ctx, usecases.RestrictionRequest{ID: id, Area: area, Reason: in.Reason,
 		RequestedBy: in.RequestedBy, InitiatedBy: via})
@@ -102,22 +102,31 @@ func (d Deps) liftAreaRestriction(ctx context.Context, in liftAreaRestrictionInp
 	if err != nil {
 		return areaToolOutput{}, err
 	}
+	via, err := attribution(in.ProposalID, in.ApprovedBy, in.AgentID)
+	if err != nil {
+		return areaToolOutput{}, err
+	}
 	if dryRun(in.DryRun) {
+		if err := requesterIsAName(by); err != nil {
+			return areaToolOutput{}, mapError(ctx, err)
+		}
 		v, err := d.Writes.Restriction(ctx, id)
 		if err != nil {
 			return areaToolOutput{}, mapError(ctx, err)
 		}
 		return areaToolOutput{DryRun: true, Restriction: toRestriction(v)}, nil
 	}
-	via, err := attribution(in.ProposalID, in.ApprovedBy, in.AgentID)
-	if err != nil {
-		return areaToolOutput{}, err
-	}
 	v, err := d.Writes.LiftRestriction(ctx, id, by, via)
 	if err != nil {
 		return areaToolOutput{}, mapError(ctx, err)
 	}
 	return areaToolOutput{Restriction: toRestriction(v)}, nil
+}
+
+// requesterIsAName is the check a lift makes of its requester before anything else: the rule of a restriction request
+// (1 to 128 characters, no control character), so that a dry run of a lift refuses the requester an execution refuses.
+func requesterIsAName(by string) error {
+	return usecases.RestrictionRequest{ID: "-", Area: "-", Reason: "-", RequestedBy: by}.Normalized().Validate()
 }
 
 // attribution is the InitiatedBy an agent write is stamped with: always via "mcp", plus the approval the caller names.

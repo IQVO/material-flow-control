@@ -187,7 +187,7 @@ func TestTheReadsOfTheRestrictionsRunOutsideAnyUnitOfWork(t *testing.T) {
 	spy.reset()
 	_, _ = svc.Restriction(ctx, "r-1")
 	_, _ = svc.OpenRestrictions(ctx)
-	_, _ = svc.PreviewRestriction(ctx, "PACK-ZONE")
+	_, _ = svc.PreviewRestriction(ctx, restrictionRequest("", "PACK-ZONE"))
 	want := map[string]int{"Get": 1, "Open": 1, "OpenByArea": 1}
 	if !sameCounts(spy.outside, want) || len(spy.inUnit) != 0 {
 		t.Fatalf("reads: outside %v, in unit %v", spy.outside, spy.inUnit)

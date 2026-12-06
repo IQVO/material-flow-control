@@ -15,6 +15,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/postgres"
+	"github.com/IQVO/material-flow-control/internal/application/usecases"
 	"github.com/IQVO/material-flow-control/internal/testing/pgtest"
 )
 
@@ -202,7 +203,7 @@ func TestClosingTheHandlerClosesBothPools(t *testing.T) {
 	if _, err := reads.Subsystems(context.Background()); err != nil {
 		t.Fatalf("a read before the close: %v", err)
 	}
-	if _, err := writes.PreviewRestriction(context.Background(), "RACK_FACE"); err != nil {
+	if _, err := writes.PreviewRestriction(context.Background(), usecases.RestrictionRequest{Area: "RACK_FACE", Reason: "r", RequestedBy: "s"}); err != nil {
 		t.Fatalf("a preview before the close: %v", err)
 	}
 	closeReads()
@@ -210,7 +211,7 @@ func TestClosingTheHandlerClosesBothPools(t *testing.T) {
 	if _, err := reads.Subsystems(context.Background()); err == nil {
 		t.Error("a read after the close succeeded: the read pool is still open")
 	}
-	if _, err := writes.PreviewRestriction(context.Background(), "RACK_FACE"); err == nil {
+	if _, err := writes.PreviewRestriction(context.Background(), usecases.RestrictionRequest{Area: "RACK_FACE", Reason: "r", RequestedBy: "s"}); err == nil {
 		t.Error("a preview after the close succeeded: the write pool is still open")
 	}
 }

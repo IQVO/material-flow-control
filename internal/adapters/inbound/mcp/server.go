@@ -5,7 +5,7 @@
 // The surface is read-only tools (authority L1) and two authority L3 tools that change state only on a human's approval
 // (ADR 0010). The read tools read this context's own state (transport requests and their legs, container tracks, station
 // queues, subsystem capacity, AS/RS unit states). The two L3 tools, request_area_restriction and lift_area_restriction,
-// preview by default and write only when the caller says dryRun false, through one seam, RestrictionWrites. Requesting,
+// preview by default (and refuse what an execution refuses) and write only when the caller says dryRun false, through one seam, RestrictionWrites. Requesting,
 // cancelling and resolving a clarification stay on REST, where the Idempotency-Key, the flow lock and the outbox live;
 // governance_test.go fails the build on a write-verb tool that is not L3. The package depends on the application and
 // domain layers only (never an outbound adapter, the REST adapter or cmd), and nothing but cmd/mcp imports it

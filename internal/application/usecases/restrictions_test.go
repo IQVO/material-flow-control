@@ -357,7 +357,7 @@ func TestAPreviewOfAFreeAreaListsItsCodesAndCountsTheLegsTheRestrictionWouldTouc
 	e.dispatch()                                                    // rq-1's leg is REQUESTED
 	e.mustAccept("rq-2", "TOTE-2", "ST1", pack, tr.PurposeOutbound) // rq-2's leg is PENDING
 	e.mustAccept("rq-3", "TOTE-3", "ST1", decant, tr.PurposeOutbound)
-	p, err := e.svc.PreviewRestriction(ctx, "PACK-ZONE")
+	p, err := e.svc.PreviewRestriction(ctx, restrictionRequest("", "PACK-ZONE"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,11 +390,11 @@ func TestAPreviewOfARestrictedAreaShowsTheOpenRestrictionAndCountsOnlyWhatIsStil
 	if err := e.restrictions().Insert(ctx, r.State()); err != nil {
 		t.Fatal(err)
 	}
-	p, err := e.svc.PreviewRestriction(ctx, "PACK-ZONE")
+	p, err := e.svc.PreviewRestriction(ctx, restrictionRequest("", "PACK-ZONE"))
 	if err != nil || p.Open == nil || p.Open.RestrictionID != "r-1" || p.Open.Status != arearestriction.Requested || p.LegsToCancel != 2 || p.LegsHeld != 1 {
 		t.Fatalf("preview = %+v %v", p, err)
 	}
-	if _, err := e.svc.PreviewRestriction(ctx, "NOWHERE"); !errors.Is(err, usecases.ErrUnknownArea) {
+	if _, err := e.svc.PreviewRestriction(ctx, restrictionRequest("", "NOWHERE")); !errors.Is(err, usecases.ErrUnknownArea) {
 		t.Fatalf("unknown area = %v", err)
 	}
 }
@@ -493,7 +493,7 @@ func TestARequestThatCannotReadTheOpenOrdersIsRolledBack(t *testing.T) {
 	if _, err := memory.NewRestrictions(k.store).Get(ctx, "r-1"); !errors.Is(err, ports.ErrNotFound) {
 		t.Fatalf("the restriction was written: %v", err)
 	}
-	if _, err := k.svc.PreviewRestriction(ctx, "PACK-ZONE"); !errors.Is(err, errBoom) {
+	if _, err := k.svc.PreviewRestriction(ctx, restrictionRequest("", "PACK-ZONE")); !errors.Is(err, errBoom) {
 		t.Fatalf("preview = %v", err)
 	}
 }

@@ -68,6 +68,7 @@ func TestARequestWithoutDryRunOrWithDryRunTrueOnlyPreviewsAndWritesNothing(t *te
 	for name, extra := range map[string]map[string]any{"absent": nil, "true": {"dryRun": true},
 		"true with an id": {"dryRun": true, "restrictionId": "ar-1"}} {
 		h := newWriters(t)
+		wantID, _ := extra["restrictionId"].(string)
 		open := rackView()
 		h.fake.previewOf = map[string]usecases.RestrictionPreview{
 			"RACK_FACE": {Area: "RACK_FACE", LocationCodes: rackCodes, Open: &open, LegsToCancel: 2, LegsHeld: 3},
@@ -75,7 +76,8 @@ func TestARequestWithoutDryRunOrWithDryRunTrueOnlyPreviewsAndWritesNothing(t *te
 		got := h.decoded(h.call("request_area_restriction", request(extra)))
 		want := map[string]any{"dry_run": true, "proposal": map[string]any{"area": "RACK_FACE", "location_codes": []any{rackCodes[0], rackCodes[1]},
 			"open": wireRack(), "legs_to_cancel": float64(2), "legs_held": float64(3), "requests_refused": true}}
-		if !reflect.DeepEqual(got, want) || len(h.fake.requests) != 0 || !reflect.DeepEqual(h.fake.previews, []string{"RACK_FACE"}) || h.fake.calls() != 1 {
+		if !reflect.DeepEqual(got, want) || len(h.fake.requests) != 0 || !reflect.DeepEqual(h.fake.previews, []usecases.RestrictionRequest{{ID: wantID, Area: "RACK_FACE",
+			Reason: "maintenance inside the rack face", RequestedBy: "supervisor-1"}}) || h.fake.calls() != 1 {
 			t.Fatalf("%s: answer %v, want %v; calls: requests %v previews %v", name, got, want, h.fake.requests, h.fake.previews)
 		}
 		other := h.decoded(h.call("request_area_restriction", args(map[string]any{"area": "GTP", "reason": "a jam", "requestedBy": "s"})))
@@ -142,6 +144,10 @@ func TestAnAttributionFieldThatIsNotAnameIsRefusedBeforeAnythingIsCalled(t *test
 			res := h.call("request_area_restriction", request(map[string]any{"dryRun": false, "restrictionId": "ar-1", field: bad}))
 			if got := errorText(res); !strings.Contains(got, "invalid-argument: "+field) || h.fake.calls() != 0 {
 				t.Fatalf("%s=%q: error %q, calls %d", field, bad, got, h.fake.calls())
+			}
+			dry := h.call("request_area_restriction", request(map[string]any{"restrictionId": "ar-1", field: bad}))
+			if got := errorText(dry); !strings.Contains(got, "invalid-argument: "+field) || h.fake.calls() != 0 {
+				t.Fatalf("dry run %s=%q: error %q, calls %d", field, bad, got, h.fake.calls())
 			}
 			lift := h.call("lift_area_restriction", args(map[string]any{"restrictionId": "ar-1", "requestedBy": "s", "dryRun": false, field: bad}))
 			if got := errorText(lift); !strings.Contains(got, "invalid-argument: "+field) || h.fake.calls() != 0 {
@@ -273,7 +279,7 @@ func TestEveryNameIsTrimmedBeforeItIsUsed(t *testing.T) {
 		"proposalId": " prop-10 ", "approvedBy": " shift-lead ", "agentId": " ops-agent "}))
 	want := &arearestriction.InitiatedBy{Via: "mcp", ProposalID: "prop-9", ApprovedBy: "shift-lead", AgentID: "ops-agent"}
 	wantLift := &arearestriction.InitiatedBy{Via: "mcp", ProposalID: "prop-10", ApprovedBy: "shift-lead", AgentID: "ops-agent"}
-	if !reflect.DeepEqual(h.fake.previews, []string{"RACK_FACE"}) || len(h.fake.requests) != 1 || h.fake.requests[0].Area != "RACK_FACE" ||
+	if !reflect.DeepEqual(h.fake.previews, []usecases.RestrictionRequest{{Area: "RACK_FACE", Reason: "r", RequestedBy: "s"}}) || len(h.fake.requests) != 1 || h.fake.requests[0].Area != "RACK_FACE" ||
 		h.fake.requests[0].ID != "ar-1" || !reflect.DeepEqual(h.fake.requests[0].InitiatedBy, want) ||
 		len(h.fake.lifts) != 1 || h.fake.lifts[0].id != "ar-2" || h.fake.lifts[0].by != "s" || !reflect.DeepEqual(h.fake.lifts[0].via, wantLift) {
 		t.Fatalf("previews %v, requests %+v, lifts %+v", h.fake.previews, h.fake.requests, h.fake.lifts)

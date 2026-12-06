@@ -19,8 +19,9 @@ and the sensors refuse one by construction. Widening the charter needs its own d
 1. `cmd/mcp` offers two authority L3 tools, `request_area_restriction` and `lift_area_restriction`. L3 means: the tool
    changes state, and a human confirmation sits between the proposal and the call. The confirmation lives in the
    CALLER (the ops agent's approval), never in this context: the endpoint is unauthenticated and cannot verify a human.
-   The tool's `dryRun` (absent or true) answers the proposal and writes nothing; `dryRun: false` executes. A zero
-   value is never an execution: only an explicit `false` executes.
+   The tool's `dryRun` (absent or true) answers the proposal and writes nothing; `dryRun: false` executes. A dry run
+   validates what an execution validates (the same checks, in the same order, with the same error), so a human is never
+   shown a proposal the execution would refuse. A zero value is never an execution: only an explicit `false` executes.
 2. Every other tool stays L1, and the A2A agent stays read-only (every skill L1). The charter of ADR 0007 decision 3
    is amended for these two tools only.
 3. The write seam is the application `Service` behind a four-method interface, `RestrictionWrites` (request, lift,

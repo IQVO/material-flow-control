@@ -284,7 +284,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Lift an area restriction: asks amr-fleet-control to reopen the area; automation flows again when it confirmed. Authority L3: dry_run (default) shows the restriction as it is now; dry_run false lifts it after a human approved. Idempotent by state: lifting a restriction that is lifting or lifted answers it unchanged. Not a safety function: a person is protected by the robot's own safety-rated scanner and stop circuit.",
+    "description": "Lift an area restriction: asks amr-fleet-control to reopen the area; automation flows again when it confirmed. Authority L3: dry_run (default) shows the restriction as it is now and refuses what an execution refuses; dry_run false lifts it after a human approved. Idempotent by state: lifting a restriction that is lifting or lifted answers it unchanged. Not a safety function: a person is protected by the robot's own safety-rated scanner and stop circuit.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -297,7 +297,7 @@
           "type": "string"
         },
         "dryRun": {
-          "description": "optional: absent or true only shows the restriction as it is now and changes nothing; false lifts it after a human approved it",
+          "description": "optional: absent or true only shows the restriction as it is now (refusing what an execution would refuse) and changes nothing; false lifts it after a human approved it",
           "type": [
             "null",
             "boolean"
@@ -701,7 +701,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Request that automation stay out of an automation area so a person may enter (closes the bound fleet area through amr-fleet-control, refuses new transport requests to or from the area with DESTINATION_UNREACHABLE, holds legs not yet handed over and cancels accepted legs that have not picked up). Authority L3: dry_run (default) previews; dry_run false executes after a human approved the proposal. Not a safety function: a person is protected by the robot's own safety-rated scanner and stop circuit.",
+    "description": "Request that automation stay out of an automation area so a person may enter (closes the bound fleet area through amr-fleet-control, refuses new transport requests to or from the area with DESTINATION_UNREACHABLE, holds legs not yet handed over and cancels accepted legs that have not picked up). Authority L3: dry_run (default) previews and refuses what an execution refuses; dry_run false executes after a human approved the proposal. Not a safety function: a person is protected by the robot's own safety-rated scanner and stop circuit.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -718,7 +718,7 @@
           "type": "string"
         },
         "dryRun": {
-          "description": "optional: absent or true only previews the proposal and changes nothing; false executes it after a human approved it",
+          "description": "optional: absent or true only previews the proposal (refusing what an execution would refuse) and changes nothing; false executes it after a human approved it",
           "type": [
             "null",
             "boolean"
@@ -737,7 +737,7 @@
           "type": "string"
         },
         "restrictionId": {
-          "description": "optional on a dry run; required to execute: the caller-minted restriction id (1 to 100 characters, no control characters); a retry of the same id answers the same restriction",
+          "description": "required to execute, checked on a dry run when given: the caller-minted restriction id (1 to 100 characters, no control characters); a retry of the same id answers the same restriction",
           "type": "string"
         }
       },

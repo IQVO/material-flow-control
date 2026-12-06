@@ -39,7 +39,9 @@ tools declare authority L3, are idempotent, not read-only, not destructive and c
 
 Authority L3 means the tool changes state and a human confirmation sits between the proposal and the call. The
 confirmation lives in the CALLER (the ops agent's approval): this endpoint is unauthenticated and cannot verify a
-human. `dryRun` absent or `true` answers a proposal and writes nothing; only an explicit `false` executes.
+human. `dryRun` absent or `true` answers a proposal and writes nothing; only an explicit `false` executes. A dry run
+validates what an execution validates (the same checks in the same order, the same error), so a proposal is never one
+the execution would refuse; the one difference is `restrictionId`, which a dry run needs only when it names one.
 
 - **Request, dry run:** `{dry_run: true, proposal: {area, location_codes, open, legs_to_cancel, legs_held,
   requests_refused: true}}`: the places of the area, the open restriction of the area (or `null`), how many accepted legs
@@ -49,7 +51,7 @@ human. `dryRun` absent or `true` answers a proposal and writes nothing; only an 
   caller mints it, and a retry of the same id with the same request answers the same restriction). Answers
   `{dry_run: false, restriction: {...}}`.
 - **Lift:** `requestedBy` names who asks, on a dry run and on an execution; a bad name is refused whatever the state of
-  the restriction. A dry run answers the restriction as it is now and calls nothing that writes; an execution asks
+  the restriction. A dry run answers the restriction as it is now, refuses a bad requester or attribution like an execution does, and calls nothing that writes; an execution asks
   amr-fleet-control to reopen the area, and lifting a restriction that is lifting or lifted answers it unchanged.
 - **The restriction** is shown in camelCase and in location vocabulary only (`restrictionId`, `area`, `locationCodes`,
   `status`, `stalled`, `stallCause`, `reason`, `requestedBy`, `requestedAt`, `clearedAt`, `liftRequestedAt`, `liftedAt`,

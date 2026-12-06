@@ -94,7 +94,7 @@ func TestTheRestrictionRequestReadsTheOpenOrdersInItsUnitOfWork(t *testing.T) {
 		t.Fatalf("Open of the orders: %d in the unit, %d outside", k.orders.openInUnit, k.orders.openOutside)
 	}
 	k.orders.openInUnit = 0
-	if _, err := k.svc.PreviewRestriction(ctx, "DECANT-ZONE"); err != nil {
+	if _, err := k.svc.PreviewRestriction(ctx, restrictionRequest("", "DECANT-ZONE")); err != nil {
 		t.Fatal(err)
 	}
 	if k.orders.openInUnit != 0 || k.orders.openOutside != 1 {

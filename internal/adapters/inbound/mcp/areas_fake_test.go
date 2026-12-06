@@ -44,7 +44,7 @@ type writesFake struct {
 	requests  []usecases.RestrictionRequest
 	lifts     []liftCall
 	gets      []string
-	previews  []string
+	previews  []usecases.RestrictionRequest
 	views     map[string]usecases.RestrictionView
 	previewOf map[string]usecases.RestrictionPreview
 	err       error
@@ -68,9 +68,9 @@ func (f *writesFake) Restriction(_ context.Context, id string) (usecases.Restric
 	return f.views[id], nil
 }
 
-func (f *writesFake) PreviewRestriction(_ context.Context, area string) (usecases.RestrictionPreview, error) {
-	f.previews = append(f.previews, area)
-	return f.previewOf[area], f.err
+func (f *writesFake) PreviewRestriction(_ context.Context, req usecases.RestrictionRequest) (usecases.RestrictionPreview, error) {
+	f.previews = append(f.previews, req)
+	return f.previewOf[req.Area], f.err
 }
 
 // calls counts every call the fake saw.
