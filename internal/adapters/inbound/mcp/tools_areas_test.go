@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
 	"github.com/IQVO/material-flow-control/internal/domain/arearestriction"
@@ -296,6 +297,27 @@ func TestAnAttributionOf128CharactersIsAcceptedAnd129IsRefusedWhateverTheWidthOf
 			if refused != (n == 129) {
 				t.Errorf("%s, %d characters: refused = %v (%q)", name, n, refused, errorText(res))
 			}
+		}
+	}
+}
+
+// A restriction read from a database in another time zone is still shown in UTC, as REST shows it: every instant of
+// the view, on a proposal's open restriction and on a lift's answer.
+func TestEveryInstantOfARestrictionIsShownInUTCWhateverZoneTheViewHolds(t *testing.T) {
+	zone := time.FixedZone("UTC+3", 3*3600)
+	in := func(d time.Duration) time.Time { return t0.Add(d).In(zone) }
+	view := gtpView()
+	view.RequestedAt, view.ClearedAt = in(0), in(time.Second)
+	view.LiftRequestedAt, view.LiftedAt = in(2*time.Second), in(3*time.Second)
+	h := newWriters(t)
+	h.fake.views["ar-2"] = view
+	h.fake.previewOf["GTP"] = usecases.RestrictionPreview{Area: "GTP", LocationCodes: gtpCodes, Open: &view}
+	want := wireGtp()
+	lift := h.decoded(h.call("lift_area_restriction", args(map[string]any{"restrictionId": "ar-2", "requestedBy": "s"})))["restriction"]
+	open := h.decoded(h.call("request_area_restriction", args(map[string]any{"area": "GTP", "reason": "a jam", "requestedBy": "s"})))["proposal"].(map[string]any)["open"]
+	for name, got := range map[string]any{"a lift's answer": lift, "a proposal's open restriction": open} {
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %v, want %v", name, got, want)
 		}
 	}
 }
