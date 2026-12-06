@@ -75,65 +75,95 @@ func TestAnExecutedRestrictionIsOneRowAndTwoEventsAndARetryAddsNone(t *testing.T
 		t.Fatal(err)
 	}
 	defer func() { _ = session.Close() }()
-	rows := func() (restrictions, outbox int) {
-		return count(t, url, `SELECT count(*) FROM area_restrictions`), count(t, url, `SELECT count(*) FROM outbox_events`)
-	}
-	base := `"area":"RACK_FACE","reason":"maintenance inside the rack face","requestedBy":"supervisor-1"`
+	r := &restrictionRun{t: t, url: url, session: session}
 
-	proposal := callTool(t, session, "request_area_restriction", `{`+base+`}`)
+	r.aDryRunWritesNothing()
+	first := r.anExecutionWritesOneRowAndTwoEvents()
+	r.aRetryAnswersTheSameAndWritesNothing(first)
+	r.aSecondAreaWritesItsOwnFact()
+	r.aLiftRaisesNothingUntilTheProducerConfirms()
+}
+
+// restrictionRun is the one scenario of the test above over a real database, step by step.
+type restrictionRun struct {
+	t       *testing.T
+	url     string
+	session *sdk.ClientSession
+}
+
+const (
+	restrictionBase = `"area":"RACK_FACE","reason":"maintenance inside the rack face","requestedBy":"supervisor-1"`
+	restrictionExec = `{` + restrictionBase + `,"dryRun":false,"restrictionId":"ar-1","proposalId":"prop-1","approvedBy":"shift-lead","agentId":"ops-agent"}`
+)
+
+func (r *restrictionRun) rows() (restrictions, outbox int) {
+	return count(r.t, r.url, `SELECT count(*) FROM area_restrictions`), count(r.t, r.url, `SELECT count(*) FROM outbox_events`)
+}
+
+func (r *restrictionRun) wantRows(restrictions, outbox int, what string) {
+	r.t.Helper()
+	if got, gotOut := r.rows(); got != restrictions || gotOut != outbox {
+		r.t.Fatalf("%s: %d restrictions and %d outbox rows, want %d and %d", what, got, gotOut, restrictions, outbox)
+	}
+}
+
+func (r *restrictionRun) aDryRunWritesNothing() {
+	r.t.Helper()
+	proposal := callTool(r.t, r.session, "request_area_restriction", `{`+restrictionBase+`}`)
 	if proposal["dry_run"] != true || proposal["proposal"].(map[string]any)["area"] != "RACK_FACE" {
-		t.Fatalf("a dry run answered %v", proposal)
+		r.t.Fatalf("a dry run answered %v", proposal)
 	}
-	if r, o := rows(); r != 0 || o != 0 {
-		t.Fatalf("a dry run wrote %d restrictions and %d outbox rows", r, o)
-	}
+	r.wantRows(0, 0, "a dry run wrote")
+}
 
-	exec := `{` + base + `,"dryRun":false,"restrictionId":"ar-1","proposalId":"prop-1","approvedBy":"shift-lead","agentId":"ops-agent"}`
-	first := callTool(t, session, "request_area_restriction", exec)
+func (r *restrictionRun) anExecutionWritesOneRowAndTwoEvents() map[string]any {
+	r.t.Helper()
+	first := callTool(r.t, r.session, "request_area_restriction", restrictionExec)
 	restriction := first["restriction"].(map[string]any)
 	if first["dry_run"] != false || restriction["restrictionId"] != "ar-1" || restriction["status"] != "REQUESTED" {
-		t.Fatalf("the execution answered %v", first)
+		r.t.Fatalf("the execution answered %v", first)
 	}
-	if r, o := rows(); r != 1 || o != 2 {
-		t.Fatalf("an execution wrote %d restrictions and %d outbox rows, want 1 and 2", r, o)
+	r.wantRows(1, 2, "an execution wrote")
+	if n := count(r.t, r.url, `SELECT count(DISTINCT event_id) FROM outbox_events WHERE event_type LIKE '%AreaRestricted'`); n != 1 {
+		r.t.Fatalf("the two outbox rows carry %d event ids, want one", n)
 	}
-	if n := count(t, url, `SELECT count(DISTINCT event_id) FROM outbox_events WHERE event_type LIKE '%AreaRestricted'`); n != 1 {
-		t.Fatalf("the two outbox rows carry %d event ids, want one", n)
+	if n := count(r.t, r.url, `SELECT count(*) FROM outbox_events WHERE convert_from(value, 'UTF8') LIKE '%"via":"mcp"%' AND convert_from(value, 'UTF8') LIKE '%prop-1%'`); n != 2 {
+		r.t.Fatalf("%d outbox rows carry the attribution, want 2", n)
 	}
-	if n := count(t, url, `SELECT count(*) FROM outbox_events WHERE convert_from(value, 'UTF8') LIKE '%"via":"mcp"%' AND convert_from(value, 'UTF8') LIKE '%prop-1%'`); n != 2 {
-		t.Fatalf("%d outbox rows carry the attribution, want 2", n)
-	}
+	return first
+}
 
-	again := callTool(t, session, "request_area_restriction", exec)
-	if !reflect.DeepEqual(again, first) {
-		t.Fatalf("the retry answered %v, want %v", again, first)
+func (r *restrictionRun) aRetryAnswersTheSameAndWritesNothing(first map[string]any) {
+	r.t.Helper()
+	if again := callTool(r.t, r.session, "request_area_restriction", restrictionExec); !reflect.DeepEqual(again, first) {
+		r.t.Fatalf("the retry answered %v, want %v", again, first)
 	}
-	if r, o := rows(); r != 1 || o != 2 {
-		t.Fatalf("the retry changed the store: %d restrictions, %d outbox rows", r, o)
-	}
+	r.wantRows(1, 2, "the retry changed the store")
+}
 
-	// A second restriction in the other area writes its own fact: the event ids come from the system, never one value.
-	second := callTool(t, session, "request_area_restriction", `{"area":"GTP","reason":"a jam at the station","requestedBy":"supervisor-1","dryRun":false,"restrictionId":"ar-2"}`)
+// A second restriction in the other area writes its own fact: the event ids come from the system, never one value.
+func (r *restrictionRun) aSecondAreaWritesItsOwnFact() {
+	r.t.Helper()
+	second := callTool(r.t, r.session, "request_area_restriction", `{"area":"GTP","reason":"a jam at the station","requestedBy":"supervisor-1","dryRun":false,"restrictionId":"ar-2"}`)
 	if second["restriction"].(map[string]any)["area"] != "GTP" {
-		t.Fatalf("the second area answered %v", second)
+		r.t.Fatalf("the second area answered %v", second)
 	}
-	if r, o := rows(); r != 2 || o != 4 {
-		t.Fatalf("two restrictions wrote %d restrictions and %d outbox rows, want 2 and 4", r, o)
+	r.wantRows(2, 4, "two restrictions wrote")
+	if n := count(r.t, r.url, `SELECT count(DISTINCT event_id) FROM outbox_events`); n != 2 {
+		r.t.Fatalf("the four outbox rows carry %d event ids, want 2", n)
 	}
-	if n := count(t, url, `SELECT count(DISTINCT event_id) FROM outbox_events`); n != 2 {
-		t.Fatalf("the four outbox rows carry %d event ids, want 2", n)
-	}
+}
 
-	lift := callTool(t, session, "lift_area_restriction", `{"restrictionId":"ar-1","requestedBy":"supervisor-2","dryRun":false}`)
+func (r *restrictionRun) aLiftRaisesNothingUntilTheProducerConfirms() {
+	r.t.Helper()
+	lift := callTool(r.t, r.session, "lift_area_restriction", `{"restrictionId":"ar-1","requestedBy":"supervisor-2","dryRun":false}`)
 	if got := lift["restriction"].(map[string]any); got["status"] != "LIFTING" || got["liftedBy"] != "supervisor-2" {
-		t.Fatalf("the lift answered %v", lift)
+		r.t.Fatalf("the lift answered %v", lift)
 	}
-	if n := count(t, url, `SELECT count(*) FROM area_restrictions WHERE restriction_id = 'ar-1' AND status = 'LIFTING'`); n != 1 {
-		t.Fatalf("the stored restriction is not LIFTING")
+	if n := count(r.t, r.url, `SELECT count(*) FROM area_restrictions WHERE restriction_id = 'ar-1' AND status = 'LIFTING'`); n != 1 {
+		r.t.Fatalf("the stored restriction is not LIFTING")
 	}
-	if r, o := rows(); r != 2 || o != 4 {
-		t.Fatalf("a lift raises nothing until the producer confirms: %d restrictions, %d outbox rows", r, o)
-	}
+	r.wantRows(2, 4, "a lift raises nothing until the producer confirms")
 }
 
 // A write pool that cannot be opened is a boot error that names it, whatever the read side says.

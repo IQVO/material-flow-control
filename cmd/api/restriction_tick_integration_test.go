@@ -39,9 +39,9 @@ func loopCount(a *app, method string) int {
 	return n
 }
 
-// A restriction requested on a wired process is closed at the producer by the restriction tick the process runs
-// (the loop is in wire's list), and the attempt is visible on the restriction.
-func TestTheWiredProcessRunsTheRestrictionTick(t *testing.T) {
+// closeProducer is a producer that accepts every area close and records it; seen answers what it has received.
+func closeProducer(t *testing.T) (url string, seen func() []closeRequest) {
+	t.Helper()
 	var mu sync.Mutex
 	var got []closeRequest
 	producer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -55,17 +55,28 @@ func TestTheWiredProcessRunsTheRestrictionTick(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"closure_id": "r-1-1", "area_id": "fa-decant", "status": "CLEARING"})
 	}))
 	t.Cleanup(producer.Close)
+	return producer.URL, func() []closeRequest {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]closeRequest(nil), got...)
+	}
+}
+
+// wiredWithTheTick wires the process against the producer and the layout of tickLayout, and says it ran each loop once.
+func wiredWithTheTick(t *testing.T, ctx context.Context, cancel context.CancelFunc, producerURL string) *app {
+	t.Helper()
 	layoutFile := filepath.Join(t.TempDir(), "flow-layout.yaml")
 	if err := os.WriteFile(layoutFile, []byte(tickLayout), 0o600); err != nil {
+		cancel()
 		t.Fatal(err)
 	}
 	cfg, err := loadConfig(env(map[string]string{"DATABASE_URL": pgtest.URL(t), "KAFKA_BROKERS": "127.0.0.1:1",
-		"ASRS_CONTROL_URL": "http://127.0.0.1:1", "AMR_FLEET_CONTROL_URL": producer.URL, "MFC_LAYOUT_FILE": layoutFile,
+		"ASRS_CONTROL_URL": "http://127.0.0.1:1", "AMR_FLEET_CONTROL_URL": producerURL, "MFC_LAYOUT_FILE": layoutFile,
 		"TICK_INTERVAL_MS": "20"}))
 	if err != nil {
+		cancel()
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
 	a, err := wire(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		cancel()
@@ -79,6 +90,15 @@ func TestTheWiredProcessRunsTheRestrictionTick(t *testing.T) {
 			t.Fatalf("wire runs %s %d times, want once (%d loops)", method, n, len(a.loops))
 		}
 	}
+	return a
+}
+
+// A restriction requested on a wired process is closed at the producer by the restriction tick the process runs
+// (the loop is in wire's list), and the attempt is visible on the restriction.
+func TestTheWiredProcessRunsTheRestrictionTick(t *testing.T) {
+	producerURL, seen := closeProducer(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	a := wiredWithTheTick(t, ctx, cancel, producerURL)
 	if _, err := a.svc.RequestRestriction(ctx, usecases.RestrictionRequest{ID: "r-1", Area: "DECANT-ZONE", Reason: "jam", RequestedBy: "supervisor-1"}); err != nil {
 		cancel()
 		t.Fatal(err)
@@ -101,8 +121,7 @@ func TestTheWiredProcessRunsTheRestrictionTick(t *testing.T) {
 		t.Fatalf("restriction = %+v, %v", v, err)
 	}
 	time.Sleep(200 * time.Millisecond) // an accepted close is not sent again
-	mu.Lock()
-	defer mu.Unlock()
+	got := seen()
 	if len(got) != 1 || got[0].Path != "/fleets/AMR1/area-closures" || got[0].Key != "close-area-r-1-1" ||
 		got[0].Body["closure_id"] != "r-1-1" || got[0].Body["area_id"] != "fa-decant" || got[0].Body["reason"] != "jam" {
 		t.Fatalf("producer saw %+v", got)

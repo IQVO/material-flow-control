@@ -70,6 +70,16 @@ func TestOpenListsByAreaAndALiftedRestrictionFreesItsArea(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	openListsTheOpenOnesByArea(t, r)
+	liftOneAndSeeItSaved(t, r, func(dest ...any) error {
+		return pool.QueryRow(context.Background(), `SELECT lifted_at FROM area_restrictions WHERE restriction_id = 'r-b'`).Scan(dest...)
+	})
+	theFreedAreaTakesANewRestriction(t, r)
+}
+
+func openListsTheOpenOnesByArea(t *testing.T, r *postgres.Restrictions) {
+	t.Helper()
+	ctx := context.Background()
 	if open, err := r.Open(ctx); err != nil || !reflect.DeepEqual(restrictionIDs(open), []string{"r-c", "r-a", "r-b"}) {
 		t.Fatalf("Open = %v %v", restrictionIDs(open), err)
 	}
@@ -81,6 +91,12 @@ func TestOpenListsByAreaAndALiftedRestrictionFreesItsArea(t *testing.T) {
 			t.Fatalf("OpenByArea(%s) = %v", area, err)
 		}
 	}
+}
+
+// liftOneAndSeeItSaved lifts r-b; liftedAt scans the lifted_at column of its row.
+func liftOneAndSeeItSaved(t *testing.T, r *postgres.Restrictions, liftedAt func(dest ...any) error) {
+	t.Helper()
+	ctx := context.Background()
 	cur, _ := r.Get(ctx, "r-b")
 	cur.Status, cur.LiftedAt = ar.Lifted, t0.Add(time.Hour)
 	if err := r.Save(ctx, cur); err != nil {
@@ -91,9 +107,14 @@ func TestOpenListsByAreaAndALiftedRestrictionFreesItsArea(t *testing.T) {
 		t.Fatalf("saved = %+v", saved)
 	}
 	var lifted *time.Time
-	if err := pool.QueryRow(ctx, `SELECT lifted_at FROM area_restrictions WHERE restriction_id = 'r-b'`).Scan(&lifted); err != nil || lifted == nil || !lifted.Equal(t0.Add(time.Hour)) {
+	if err := liftedAt(&lifted); err != nil || lifted == nil || !lifted.Equal(t0.Add(time.Hour)) {
 		t.Fatalf("lifted_at = %v (%v)", lifted, err)
 	}
+}
+
+func theFreedAreaTakesANewRestriction(t *testing.T, r *postgres.Restrictions) {
+	t.Helper()
+	ctx := context.Background()
 	if err := r.Insert(ctx, restrictionIn("r-b2", "b-area", ar.Requested)); err != nil {
 		t.Fatalf("a new open restriction after the lift = %v", err)
 	}
