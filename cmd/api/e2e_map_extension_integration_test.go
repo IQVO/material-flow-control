@@ -9,7 +9,7 @@ import (
 
 // The plan 06 map-extension legs (decision D7): the four completing rows over the DEPLOYED map — amrMap() writes
 // the pinned map UNCHANGED (its guard fails on any checkout that still lacks PK1/FWD1/CLR1), so every leg here
-// routes over amr-fleet-control's own floor, the map of version 2026-11-22.1 built from the pinned commit 86a142a
+// routes over amr-fleet-control's own floor, the map of version 2026-11-22.1 built from the pinned commit 7459780
 // (CI's integration job checks it out; locally see docs/docs/development/testing.md). The rows are the legs that
 // were refused 422 unknown-handoff-point before plan 06 (apply log 2026-11-22 item 12).
 //

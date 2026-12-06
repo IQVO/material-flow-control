@@ -28,6 +28,13 @@ var (
 	// ErrTransportExpired: ruling P4-R22, an ACCEPTED request whose order the retention purged (ADR 0008). FINAL: the
 	// record is kept, so the id never becomes new again and a retry never re-executes.
 	ErrTransportExpired = errors.New("the transport request has expired: its order was purged after the retention window")
+
+	// The area restriction errors; the HTTP catalogue maps them by identity.
+	ErrInvalidRestriction    = errors.New("invalid area restriction")
+	ErrUnknownArea           = errors.New("unknown automation area")
+	ErrAreaAlreadyRestricted = errors.New("the automation area already has an open restriction")
+	ErrRestrictionConflict   = errors.New("the restriction_id was used with another request")
+	ErrRestrictionNotFound   = errors.New("area restriction not found")
 )
 
 // RejectedError is a transport rejection. Its record and TransportRejected are committed (replay class OUTCOME).
@@ -50,34 +57,40 @@ type Config struct {
 	RetryMax           time.Duration
 	DispatchBatch      int
 	HistoryLimit       int
+	// AreaCommandRetry spaces the calls that close and reopen an automation area and the re-check of a held leg.
+	AreaCommandRetry time.Duration
+	// AreaCloseDeadline is how long a restriction with no accepted close may stay REQUESTED before it is stalled.
+	AreaCloseDeadline time.Duration
 }
 
 // DefaultConfig is decisions D13, D14 and D16.
 func DefaultConfig() Config {
 	return Config{LegRetryLimit: 2, LegRequestDeadline: 300 * time.Second, LegTimeout: 900 * time.Second,
-		RetryInitial: time.Second, RetryMax: 30 * time.Second, DispatchBatch: 16, HistoryLimit: 20}
+		RetryInitial: time.Second, RetryMax: 30 * time.Second, DispatchBatch: 16, HistoryLimit: 20,
+		AreaCommandRetry: 5 * time.Second, AreaCloseDeadline: 60 * time.Second}
 }
 
 // Deps are the Service's ports. Asrs, Amr, Metrics and Kick may be nil (the read-only binaries).
 type Deps struct {
-	UoW        ports.UnitOfWork
-	Lock       ports.FlowLock
-	Requests   ports.TransportRequests
-	Orders     ports.TransportOrders
-	Tracks     ports.ContainerTracks
-	Stations   ports.StationQueues
-	Capacities ports.Capacities
-	Units      ports.EquipmentUnits
-	Commands   ports.Commands
-	Inbox      ports.ProcessedEvents
-	Sink       ports.EventSink
-	Asrs       ports.AsrsClient
-	Amr        ports.AmrClient
-	Clock      ports.Clock
-	IDs        ports.IDs
-	Metrics    ports.TransportMetrics
-	Kick       ports.Kicker
-	Log        *slog.Logger
+	UoW          ports.UnitOfWork
+	Lock         ports.FlowLock
+	Requests     ports.TransportRequests
+	Orders       ports.TransportOrders
+	Tracks       ports.ContainerTracks
+	Stations     ports.StationQueues
+	Capacities   ports.Capacities
+	Units        ports.EquipmentUnits
+	Commands     ports.Commands
+	Restrictions ports.Restrictions
+	Inbox        ports.ProcessedEvents
+	Sink         ports.EventSink
+	Asrs         ports.AsrsClient
+	Amr          ports.AmrClient
+	Clock        ports.Clock
+	IDs          ports.IDs
+	Metrics      ports.TransportMetrics
+	Kick         ports.Kicker
+	Log          *slog.Logger
 }
 
 // Service is the application.
@@ -96,7 +109,7 @@ func NewService(l *layout.Layout, cfg Config, d Deps) (*Service, error) {
 		name string
 		v    any
 	}{{"UoW", d.UoW}, {"Lock", d.Lock}, {"Requests", d.Requests}, {"Orders", d.Orders}, {"Tracks", d.Tracks},
-		{"Stations", d.Stations}, {"Capacities", d.Capacities}, {"Units", d.Units}, {"Commands", d.Commands},
+		{"Stations", d.Stations}, {"Capacities", d.Capacities}, {"Units", d.Units}, {"Commands", d.Commands}, {"Restrictions", d.Restrictions},
 		{"Inbox", d.Inbox}, {"Sink", d.Sink}, {"Clock", d.Clock}, {"IDs", d.IDs}}
 	for _, r := range required {
 		if r.v == nil {

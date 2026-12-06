@@ -55,8 +55,8 @@ in-test subsystem fake:
 | Subsystem | Release | Commit | Environment variable |
 | --- | --- | --- | --- |
 | `IQVO/equipment-emulator` | v0.1.0 | `b58201e` | `EQUIPMENT_EMULATOR_IMAGE` |
-| `IQVO/asrs-control` | v0.1.1 | `a3e172d` (its contracts equal the pinned `b23a5a2`) | `ASRS_CONTROL_IMAGE` |
-| `IQVO/amr-fleet-control` | v0.1.0 | `09a8f19` (the commit `contracts/pinned.json` pins) | `AMR_FLEET_CONTROL_IMAGE` |
+| `IQVO/asrs-control` | v0.1.1 | `a3e172d` (the image the end-to-end tests run; `contracts/pinned.json` pins its contract copies at the commits it names) | `ASRS_CONTROL_IMAGE` |
+| `IQVO/amr-fleet-control` | v0.1.2 | `7459780` (the commit `contracts/pinned.json` pins) | `AMR_FLEET_CONTROL_IMAGE` |
 
 `AMR_FLEET_CONTROL_MAP` names amr-fleet-control's `config/map.example.yaml` at that commit; the test adds the nodes
 `PK1`, `FWD1` and `CLR1` to it. Every container (Postgres, Kafka, Mosquitto, the three subsystems) joins the test
@@ -92,9 +92,9 @@ host builds natively; the published images are amd64-only):
 ```bash
 git -C ../equipment-emulator archive b58201e14342c99f5033327214ea317eb2a17962 | docker build -t equipment-emulator:e2e -
 git -C ../asrs-control archive a3e172d34131928fb5178380e6664d8a117c5ed2 | docker build -t asrs-control:e2e -
-git -C ../amr-fleet-control archive 09a8f1915be5129efbb240dd6730fec640f93635 | docker build -t amr-fleet-control:e2e -
+git -C ../amr-fleet-control archive 7459780a5f3e7a97ce2b705586bd7d4c1f6c12ac | docker build -t amr-fleet-control:e2e -
 mkdir -p .e2e/amr-fleet-control/config
-git -C ../amr-fleet-control show 09a8f1915be5129efbb240dd6730fec640f93635:config/map.example.yaml > .e2e/amr-fleet-control/config/map.example.yaml
+git -C ../amr-fleet-control show 7459780a5f3e7a97ce2b705586bd7d4c1f6c12ac:config/map.example.yaml > .e2e/amr-fleet-control/config/map.example.yaml
 EQUIPMENT_EMULATOR_IMAGE=equipment-emulator:e2e ASRS_CONTROL_IMAGE=asrs-control:e2e \
   AMR_FLEET_CONTROL_IMAGE=amr-fleet-control:e2e AMR_FLEET_CONTROL_MAP=$PWD/.e2e/amr-fleet-control/config/map.example.yaml \
   go test -tags integration ./cmd/api/ -run TestTheEightAcceptanceRows -count=1 -timeout 25m -v

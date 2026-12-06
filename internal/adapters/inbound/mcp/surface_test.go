@@ -8,9 +8,18 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// noWrites is a write seam no read test ever reaches.
+type noWrites struct{ RestrictionWrites }
+
 func session(t *testing.T, d Deps) *mcp.ClientSession {
 	t.Helper()
-	server := NewServer(d)
+	if d.Writes == nil {
+		d.Writes = noWrites{}
+	}
+	server, err := NewServer(d)
+	if err != nil {
+		t.Fatal(err)
+	}
 	st, ct := mcp.NewInMemoryTransports()
 	if _, err := server.Connect(context.Background(), st, nil); err != nil {
 		t.Fatal(err)
@@ -23,32 +32,38 @@ func session(t *testing.T, d Deps) *mcp.ClientSession {
 	return cs
 }
 
-// TestToolSurfaceIsExactlyTheFiveReadOnlyL1Tools is task-20-brief Step 2's test split into helpers for cyclop
-// (max 15): every assertion line is byte-identical to the brief's and runs in the same order.
-func TestToolSurfaceIsExactlyTheFiveReadOnlyL1Tools(t *testing.T) {
+// TestToolSurfaceIsTheFiveReadOnlyL1ToolsAndTheTwoL3Tools lists the surface: the five read tools are read-only, idempotent,
+// closed-world and L1, and the only other tools are the two authority L3 restriction tools.
+func TestToolSurfaceIsTheFiveReadOnlyL1ToolsAndTheTwoL3Tools(t *testing.T) {
 	cs := session(t, Deps{Reads: &fakeReads{}})
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := readOnlyL1Names(t, res)
+	names, l3 := readOnlyL1Names(t, res)
 	sort.Strings(names)
 	want := []string{"get_container_track", "get_station", "get_transport", "list_equipment_units", "list_subsystems"}
 	assertToolNames(t, names, want)
+	sort.Strings(l3)
+	assertToolNames(t, l3, []string{"lift_area_restriction", "request_area_restriction"})
 	assertThePromptAndTheTemplate(t, cs)
 }
 
-func readOnlyL1Names(t *testing.T, res *mcp.ListToolsResult) []string {
+// readOnlyL1Names checks every tool that is not authority L3 and returns the read tools' names and the L3 tools' names.
+func readOnlyL1Names(t *testing.T, res *mcp.ListToolsResult) (names, l3 []string) {
 	t.Helper()
-	var names []string
 	for _, tool := range res.Tools {
+		if tool.Meta[authorityMetaKey] == "L3" {
+			l3 = append(l3, tool.Name)
+			continue
+		}
 		names = append(names, tool.Name)
 		a := tool.Annotations
 		if a == nil || !a.ReadOnlyHint || !a.IdempotentHint || a.OpenWorldHint == nil || *a.OpenWorldHint || tool.Meta[authorityMetaKey] != "L1" {
 			t.Fatalf("%s: annotations %+v meta %v", tool.Name, a, tool.Meta)
 		}
 	}
-	return names
+	return names, l3
 }
 
 func assertToolNames(t *testing.T, names, want []string) {

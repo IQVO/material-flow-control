@@ -276,6 +276,280 @@
   },
   {
     "_meta": {
+      "com.warehouse/authority": "L3"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Lift an area restriction: asks amr-fleet-control to reopen the area; automation flows again when it confirmed. Authority L3: dry_run (default) shows the restriction as it is now and refuses what an execution refuses; dry_run false lifts it after a human approved. Idempotent by state: lifting a restriction that is lifting or lifted answers it unchanged. Not a safety function: a person is protected by the robot's own safety-rated scanner and stop circuit.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agentId": {
+          "description": "optional: the calling agent's id, stamped into the events",
+          "type": "string"
+        },
+        "approvedBy": {
+          "description": "optional: who approved the proposal, stamped into the events",
+          "type": "string"
+        },
+        "dryRun": {
+          "description": "optional: absent or true only shows the restriction as it is now (refusing what an execution would refuse) and changes nothing; false lifts it after a human approved it",
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "proposalId": {
+          "description": "optional: the proposal the human approved, stamped into the events",
+          "type": "string"
+        },
+        "requestedBy": {
+          "description": "the supervisor who asks to lift",
+          "type": "string"
+        },
+        "restrictionId": {
+          "description": "the restriction id to lift",
+          "type": "string"
+        }
+      },
+      "required": [
+        "restrictionId",
+        "requestedBy"
+      ],
+      "type": "object"
+    },
+    "name": "lift_area_restriction",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "type": "boolean"
+        },
+        "proposal": {
+          "additionalProperties": false,
+          "properties": {
+            "area": {
+              "type": "string"
+            },
+            "legs_held": {
+              "type": "integer"
+            },
+            "legs_to_cancel": {
+              "type": "integer"
+            },
+            "location_codes": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "open": {
+              "additionalProperties": false,
+              "properties": {
+                "area": {
+                  "type": "string"
+                },
+                "clearedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "closeAttempts": {
+                  "type": "integer"
+                },
+                "closeError": {
+                  "type": "string"
+                },
+                "liftRequestedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "liftedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "liftedBy": {
+                  "type": "string"
+                },
+                "locationCodes": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "reopenAttempts": {
+                  "type": "integer"
+                },
+                "reopenError": {
+                  "type": "string"
+                },
+                "requestedAt": {
+                  "type": "string"
+                },
+                "requestedBy": {
+                  "type": "string"
+                },
+                "restrictionId": {
+                  "type": "string"
+                },
+                "stallCause": {
+                  "type": "string"
+                },
+                "stalled": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "restrictionId",
+                "area",
+                "locationCodes",
+                "status",
+                "stalled",
+                "reason",
+                "requestedBy",
+                "requestedAt",
+                "closeAttempts",
+                "reopenAttempts"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "requests_refused": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "area",
+            "location_codes",
+            "open",
+            "legs_to_cancel",
+            "legs_held",
+            "requests_refused"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "restriction": {
+          "additionalProperties": false,
+          "properties": {
+            "area": {
+              "type": "string"
+            },
+            "clearedAt": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "closeAttempts": {
+              "type": "integer"
+            },
+            "closeError": {
+              "type": "string"
+            },
+            "liftRequestedAt": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "liftedAt": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "liftedBy": {
+              "type": "string"
+            },
+            "locationCodes": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "reopenAttempts": {
+              "type": "integer"
+            },
+            "reopenError": {
+              "type": "string"
+            },
+            "requestedAt": {
+              "type": "string"
+            },
+            "requestedBy": {
+              "type": "string"
+            },
+            "restrictionId": {
+              "type": "string"
+            },
+            "stallCause": {
+              "type": "string"
+            },
+            "stalled": {
+              "type": "boolean"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "restrictionId",
+            "area",
+            "locationCodes",
+            "status",
+            "stalled",
+            "reason",
+            "requestedBy",
+            "requestedAt",
+            "closeAttempts",
+            "reopenAttempts"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      },
+      "required": [
+        "dry_run"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
       "com.warehouse/authority": "L1"
     },
     "annotations": {
@@ -413,6 +687,289 @@
       },
       "required": [
         "subsystems"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L3"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Request that automation stay out of an automation area so a person may enter (closes the bound fleet area through amr-fleet-control, refuses new transport requests to or from the area with DESTINATION_UNREACHABLE, holds legs not yet handed over and cancels accepted legs that have not picked up). Authority L3: dry_run (default) previews and refuses what an execution refuses; dry_run false executes after a human approved the proposal. Not a safety function: a person is protected by the robot's own safety-rated scanner and stop circuit.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agentId": {
+          "description": "optional: the calling agent's id, stamped into the events",
+          "type": "string"
+        },
+        "approvedBy": {
+          "description": "optional: who approved the proposal, stamped into the events",
+          "type": "string"
+        },
+        "area": {
+          "description": "the automation area's name in the material-flow layout, e.g. RACK_FACE",
+          "type": "string"
+        },
+        "dryRun": {
+          "description": "optional: absent or true only previews the proposal (refusing what an execution would refuse) and changes nothing; false executes it after a human approved it",
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "proposalId": {
+          "description": "optional: the proposal the human approved, stamped into the events",
+          "type": "string"
+        },
+        "reason": {
+          "description": "why automation must stay out, 1 to 200 characters",
+          "type": "string"
+        },
+        "requestedBy": {
+          "description": "the supervisor who asked for the restriction",
+          "type": "string"
+        },
+        "restrictionId": {
+          "description": "required to execute, checked on a dry run when given: the caller-minted restriction id (1 to 100 characters, no control characters); a retry of the same id answers the same restriction",
+          "type": "string"
+        }
+      },
+      "required": [
+        "area",
+        "reason",
+        "requestedBy"
+      ],
+      "type": "object"
+    },
+    "name": "request_area_restriction",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "type": "boolean"
+        },
+        "proposal": {
+          "additionalProperties": false,
+          "properties": {
+            "area": {
+              "type": "string"
+            },
+            "legs_held": {
+              "type": "integer"
+            },
+            "legs_to_cancel": {
+              "type": "integer"
+            },
+            "location_codes": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "open": {
+              "additionalProperties": false,
+              "properties": {
+                "area": {
+                  "type": "string"
+                },
+                "clearedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "closeAttempts": {
+                  "type": "integer"
+                },
+                "closeError": {
+                  "type": "string"
+                },
+                "liftRequestedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "liftedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "liftedBy": {
+                  "type": "string"
+                },
+                "locationCodes": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "reopenAttempts": {
+                  "type": "integer"
+                },
+                "reopenError": {
+                  "type": "string"
+                },
+                "requestedAt": {
+                  "type": "string"
+                },
+                "requestedBy": {
+                  "type": "string"
+                },
+                "restrictionId": {
+                  "type": "string"
+                },
+                "stallCause": {
+                  "type": "string"
+                },
+                "stalled": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "restrictionId",
+                "area",
+                "locationCodes",
+                "status",
+                "stalled",
+                "reason",
+                "requestedBy",
+                "requestedAt",
+                "closeAttempts",
+                "reopenAttempts"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "requests_refused": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "area",
+            "location_codes",
+            "open",
+            "legs_to_cancel",
+            "legs_held",
+            "requests_refused"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "restriction": {
+          "additionalProperties": false,
+          "properties": {
+            "area": {
+              "type": "string"
+            },
+            "clearedAt": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "closeAttempts": {
+              "type": "integer"
+            },
+            "closeError": {
+              "type": "string"
+            },
+            "liftRequestedAt": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "liftedAt": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "liftedBy": {
+              "type": "string"
+            },
+            "locationCodes": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "reopenAttempts": {
+              "type": "integer"
+            },
+            "reopenError": {
+              "type": "string"
+            },
+            "requestedAt": {
+              "type": "string"
+            },
+            "requestedBy": {
+              "type": "string"
+            },
+            "restrictionId": {
+              "type": "string"
+            },
+            "stallCause": {
+              "type": "string"
+            },
+            "stalled": {
+              "type": "boolean"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "restrictionId",
+            "area",
+            "locationCodes",
+            "status",
+            "stalled",
+            "reason",
+            "requestedBy",
+            "requestedAt",
+            "closeAttempts",
+            "reopenAttempts"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      },
+      "required": [
+        "dry_run"
       ],
       "type": "object"
     }

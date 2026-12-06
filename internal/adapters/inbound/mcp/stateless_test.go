@@ -16,7 +16,7 @@ import (
 func newHTTPServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	r, _ := newReader(t)
-	srv := httptest.NewServer(inboundmcp.Handler(inboundmcp.NewServer(inboundmcp.Deps{Reads: r})))
+	srv := httptest.NewServer(inboundmcp.Handler(mustServer(t, inboundmcp.Deps{Reads: r, Writes: &writesFake{}})))
 	t.Cleanup(srv.Close)
 	return srv
 }

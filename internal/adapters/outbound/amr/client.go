@@ -1,5 +1,5 @@
 // Package amr is the amr-fleet-control REST client (relationship 4), proven against the pinned
-// contracts/amr-fleet-control.openapi.yaml (09a8f19).
+// contracts/amr-fleet-control.openapi.yaml (the commit contracts/pinned.json names).
 package amr
 
 import (
@@ -20,8 +20,8 @@ var Retryable = []string{"handoff-unreachable", "container-busy", "fleet-unavail
 	// carry (Task 19 review, plan 03 P3-R13): refusals decided by configuration that can change inside the replay
 	// window (the map file; robots are created by robot facts) are RETRYABLE too.
 	"unknown-handoff-point", "fleet-not-found", "robot-not-found",
-	// area closures (amr-fleet-control 2026-12): the closure state and the map change inside the replay window.
-	"closure-not-found", "area-not-found", "area-closed", "area-already-closing"}
+	// the area-closure refusals, decided by the map and the closure registry, which change inside the replay window.
+	"area-closed", "area-not-found", "area-already-closing", "closure-not-found"}
 
 // Client calls amr-fleet-control.
 type Client struct{ c *subsystemhttp.Client }

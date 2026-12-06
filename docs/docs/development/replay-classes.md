@@ -32,34 +32,42 @@ and every problem type declares one replay class in `internal/adapters/inbound/h
 | `unknown-location` | 422 | FINAL | a clarification resolution naming a place outside the layout |
 | `station-not-found` | 404 | FINAL | `GET /stations/{stationId}` (the layout decides it) |
 | `transport-request-expired` | 410 | FINAL | a `GET`, a retried `POST /transport-requests` or a cancellation of an ACCEPTED id whose ended order the retention purged ([ADR 0008](/docs/adr/0008-retention-of-the-operational-tables), ruling P4-R22): the record is kept, so the id never becomes new again and a retry never re-executes |
+| `area-restriction-conflict` | 409 | FINAL | the `restriction_id` was used with another request |
+| `area-already-restricted` | 409 | FINAL | `POST /area-restrictions` for an area that already has an open restriction: nothing is recorded, and the caller retries with a new id and a new key, as for `transport-request-conflict` |
+| `unknown-area` | 422 | FINAL | `POST /area-restrictions` naming an area the layout does not declare (the layout decides it, like `station-not-found`) |
 | `unknown-container` | 422 | OUTCOME | rejection `UNKNOWN_CONTAINER` |
 | `container-busy` | 422 | OUTCOME | rejection `CONTAINER_BUSY` (an active transport, or held at clarification) |
 | `destination-unreachable` | 422 | OUTCOME | rejection `DESTINATION_UNREACHABLE` |
 | `subsystem-unavailable` | 422 | OUTCOME | rejection `SUBSYSTEM_UNAVAILABLE` |
 | `transport-request-not-found` | 404 | RETRYABLE | a cancellation (or a `GET`) for an id that has no record yet |
 | `container-track-not-found` | 404 | RETRYABLE | a resolution (or a `GET`) for a container this context has not seen yet |
+| `area-restriction-not-found` | 404 | RETRYABLE | a lifting (or a `GET`) for a `restriction_id` that has no record yet: the id is minted by the caller, so the record can exist by the retry |
 | `transport-not-cancellable` | 409 | RETRYABLE | the container is on a robot or waiting on an AS/RS output port |
 | `transport-ended` | 409 | RETRYABLE | the transport has ended, or the request was rejected |
 | `not-in-clarification` | 409 | RETRYABLE | the container is not held |
 | `internal-error` | 500 | RETRYABLE | any untyped error or a panic (never stored) |
 | `dependency-unavailable` | 503 | RETRYABLE | `GET /readyz` while Postgres or Kafka is down; `GET /readyz` and every POST from boot until both subsystem consumers caught up with the backlog sampled at boot (ruling P4-R20) |
 
-Every 422 carries `reason` and `transport_request_id`. A `GET` is not keyed: its class only matters where the same
+Every OUTCOME 422 (the four rejections) carries `reason` and `transport_request_id`; `unknown-location` and `unknown-area` carry neither. A `GET` is not keyed: its class only matters where the same
 code also answers a POST.
 
 ## Codes only the agent surfaces answer
 
-The read-only MCP tools and A2A skills ([Agents](/docs/ecosystem/agents)) answer with the REST codes above wherever
+The MCP tools and A2A skills ([Agents](/docs/ecosystem/agents)) answer with the REST codes above wherever
 the outcome is shared (`transport-request-not-found`, `transport-request-expired`, `container-track-not-found`,
-`station-not-found`, `invalid-parameter`, `internal-error`). Four codes exist only there; they are reads, so nothing is stored and no
-replay class applies:
+`station-not-found`, `invalid-parameter`, `internal-error`). Eight codes exist only there; they are tool errors and
+reads, so nothing is stored and no replay class applies (the REST routes of the same outcomes keep the classes above):
 
 | Code | Status | Surface | Raised by |
 | --- | --- | --- | --- |
 | `asrs-not-found` | 404 | MCP `list_equipment_units`, A2A `equipment_units` | an `asrsId` the layout does not name (asrs-control's slug for the same outcome) |
 | `unknown-skill` | 400 | A2A | a `skill` id the Agent Card does not offer (its span is `a2a.skill unknown`) |
 | `malformed-skill-request` | 400 | A2A | a message with no parts, a first part that is not a skill request, invalid JSON, a trailing value or an inexact key, or no `skill` field |
-| `invalid-argument` | 400 | A2A, MCP | `arguments` that do not decode strictly (an unknown or inexact key, trailing data), or a required argument (`transportRequestId`, `containerId`, `stationId`, `asrsId`) that is missing or blank; on both surfaces an id blank after trimming (ids are trimmed before they are read) |
+| `invalid-argument` | 400 | A2A, MCP | `arguments` that do not decode strictly (an unknown or inexact key, trailing data), or a required argument (`transportRequestId`, `containerId`, `stationId`, `asrsId`, `area`, `restrictionId`, `requestedBy`) that is missing or blank; on both surfaces an id blank after trimming (ids are trimmed before they are read); on the two restriction tools also a request that fails validation (`ErrInvalidRestriction`: an id over 100 characters, a reason over 200, a bad requester) and an execution without `restrictionId` |
+| `unknown-area` | 422 | MCP `request_area_restriction` | an `area` the layout does not declare |
+| `area-already-restricted` | 409 | MCP `request_area_restriction` | the area already has an open restriction under another id |
+| `area-restriction-conflict` | 409 | MCP `request_area_restriction` | a `restrictionId` already used with another area, reason or requester |
+| `area-restriction-not-found` | 404 | MCP `request_area_restriction`, `lift_area_restriction` | a restriction id that does not exist (a dry run of the lift reads it too) |
 
 An MCP tool error is an `isError` result `<code>: <detail>`; an A2A problem is the envelope's `problem` (`type`
 `https://errors.material-flow-control.warehouse-systems.dev/<code>`, `title`, `status`, `code`, `detail`).

@@ -25,7 +25,8 @@ unleash:
     #
     # Measured 2026-11-22 (plan 04 Task 26), per package, cold test cache, gremlins v0.6.0, workers 1,
     # timeout-coefficient 30 (killed / lived / not covered):
-    #   layout            efficacy 100.00%  mutant coverage 100.00%   (39 / 0 / 0)
+    #   arearestriction   efficacy 100.00%  mutant coverage 100.00%   (38 / 0 / 0)
+    #   layout            efficacy 100.00%  mutant coverage 100.00%   (39 / 0 / 0; 54 / 0 / 0 re-measured 2026-12-04 with the automation areas)
     #   routing           efficacy 100.00%  mutant coverage 100.00%   (6 / 0 / 0)
     #   transportrequest  efficacy 100.00%  mutant coverage 100.00%   (29 / 0 / 0)
     #   containertrack    efficacy 100.00%  mutant coverage 100.00%   (16 / 0 / 0)

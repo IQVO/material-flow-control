@@ -48,7 +48,7 @@ func wire(ctx context.Context, cfg config, log *slog.Logger) (*app, error) {
 	svc, err := usecases.NewService(l, cfg.UseCases, usecases.Deps{UoW: uow, Lock: postgres.NewFlowLock(pool),
 		Requests: postgres.NewRequests(pool), Orders: postgres.NewOrders(pool), Tracks: postgres.NewTracks(pool),
 		Stations: postgres.NewStations(pool), Capacities: postgres.NewCapacities(pool), Units: postgres.NewUnits(pool),
-		Commands: postgres.NewCommands(pool), Inbox: postgres.NewProcessedEvents(pool),
+		Commands: postgres.NewCommands(pool), Restrictions: postgres.NewRestrictions(pool), Inbox: postgres.NewProcessedEvents(pool),
 		Sink: events.NewSink(outboxRepo, system.IDs{}.NewID), Asrs: asrs.New(cfg.AsrsURL, cfg.SubsystemTimeout),
 		Amr: amr.New(cfg.AmrURL, cfg.SubsystemTimeout), Clock: system.Clock{}, IDs: system.IDs{}, Metrics: metrics, Kick: k, Log: log})
 	if err != nil {
@@ -75,7 +75,7 @@ func wire(ctx context.Context, cfg config, log *slog.Logger) (*app, error) {
 		purgers: append([]purger{{"idempotency_keys", postgres.NewIdempotencyStore(pool), mfchttp.IdempotencyWindow},
 			{"processed_events", postgres.NewProcessedEvents(pool), inboxRetention}}, retentionPurgers(pool, cfg)...),
 		purged: metrics}
-	a.loops = []func(context.Context){catchUp.Run, a.dispatch, a.tick, a.purge, func(ctx context.Context) { _ = relay.Run(ctx) }}
+	a.loops = []func(context.Context){catchUp.Run, a.dispatch, a.tick, a.restrictionTick, a.purge, func(ctx context.Context) { _ = relay.Run(ctx) }}
 	return a, nil
 }
 

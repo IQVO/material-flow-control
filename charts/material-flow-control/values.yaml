@@ -56,6 +56,8 @@ config:
   legRetryLimit: 2
   legRequestDeadlineSeconds: 300
   legTimeoutSeconds: 900
+  areaCommandRetrySeconds: 5
+  areaCloseDeadlineSeconds: 60
   dispatchPollMs: 200
   tickIntervalMs: 1000
   # Table retention (ADR 0008): hours each kind of terminal row is kept, and the rows one purge batch deletes.

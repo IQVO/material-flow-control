@@ -1,25 +1,29 @@
 ---
 id: agents
-title: "The read-only agent surfaces"
+title: "The agent surfaces"
 sidebar_label: "Agents (MCP and A2A)"
-description: "The read-only MCP server and A2A agent: five L1 tools and five L1 skills, the resource and the prompt, the endpoints and the Kong paths."
+description: "The MCP server and A2A agent: five L1 tools and five L1 skills, plus two authority L3 restriction tools on the MCP server, the resource and the prompt, the endpoints and the Kong paths."
 ---
 
-# The read-only agent surfaces
+# The agent surfaces
 
 `cmd/mcp` and `cmd/a2a` ([ADR 0007](/docs/adr/0007-observability-and-the-read-only-agentic-surfaces)) let an agent
 (warehouse-ops-agent, warehouse-console) explain why a transport waits, which leg and which robot, without being able
-to move anything. Both are **READ-ONLY at authority L1**: they wire the layout and the Postgres read repositories
-into `usecases.Reader` (the same queries the REST adapter serves) and nothing else; they never dial Kafka, never call
-a subsystem and never start the relay or the dispatcher. Their database access is read-only in code: every
-transaction they begin is `BEGIN READ ONLY` (ruling P4-R17), so a write fails with SQLSTATE 25006. No authentication of any kind (fleet decision): the ClusterIP
-boundary is the control. Equipment ids (robot keys, storage job and leg ids) appear ONLY here, never on the
-relationship-1 interface or the published events.
+to move anything. The A2A agent is **READ-ONLY at authority L1**. The MCP server is read-only too, except for two
+authority L3 tools that request and lift an [area restriction](/docs/adr/0009-area-restrictions)
+([ADR 0010](/docs/adr/0010-the-l3-restriction-tools)). Both wire the layout and the Postgres read repositories into
+`usecases.Reader` (the same queries the REST adapter serves); they never dial Kafka, never call a subsystem and never
+start the relay or the dispatcher. The reads go through a READ ONLY pool: every transaction is `BEGIN READ ONLY`, so a write fails with SQLSTATE 25006. The two L3 tools write through the only write seam, a second,
+read-write pool behind one four-method interface; the rows they commit are executed and published by `cmd/api`. No
+authentication of any kind (fleet decision): the ClusterIP boundary is the control, which is why the human's
+confirmation of an L3 call lives in the caller and never here. Equipment ids (robot keys, storage job and leg ids)
+appear ONLY here, never on the relationship-1 interface or the published events.
 
 ## MCP (`cmd/mcp`, :8090)
 
-Streamable HTTP only, stateless, mounted at `/mcp` and `/`; `GET /healthz` for the probes. Every tool is annotated
-`readOnlyHint`, `idempotentHint`, closed-world, and declares authority L1 in its `_meta`.
+Streamable HTTP only, stateless, mounted at `/mcp` and `/`; `GET /healthz` for the probes. The five read tools are
+annotated `readOnlyHint`, `idempotentHint`, closed-world, and declare authority L1 in their `_meta`; the two restriction
+tools declare authority L3, are idempotent, not read-only, not destructive and closed-world.
 
 | Tool | Input | Answers |
 | --- | --- | --- |
@@ -28,15 +32,50 @@ Streamable HTTP only, stateless, mounted at `/mcp` and `/`; `GET /healthz` for t
 | `get_station` | `stationId` | buffer limit, occupants in position order, waiting containers in admission order |
 | `list_subsystems` | none | every capacity snapshot (status, units, open work, capacity per hour, queue depth) |
 | `list_equipment_units` | `asrsId` | the last reported state of every unit of that AS/RS (`IDLE`, `EXECUTE`, `HELD`) |
+| `request_area_restriction` (L3) | `area`, `reason`, `requestedBy`; `restrictionId`, `dryRun`, `proposalId`, `approvedBy`, `agentId` optional | a proposal (dry run) or the restriction (execution) |
+| `lift_area_restriction` (L3) | `restrictionId`, `requestedBy`; `dryRun`, `proposalId`, `approvedBy`, `agentId` optional | the restriction as it is now (dry run) or after the lift (execution) |
+
+### The two L3 restriction tools
+
+Authority L3 means the tool changes state and a human confirmation sits between the proposal and the call. The
+confirmation lives in the CALLER (the ops agent's approval): this endpoint is unauthenticated and cannot verify a
+human. `dryRun` absent or `true` answers a proposal and writes nothing; only an explicit `false` executes. A dry run
+validates what an execution validates (the same checks in the same order, the same error), so a proposal is never one
+the execution would refuse; the one difference is `restrictionId`, which a dry run needs only when it names one.
+
+- **Request, dry run:** `{dry_run: true, proposal: {area, location_codes, open, legs_to_cancel, legs_held,
+  requests_refused: true}}`: the places of the area, the open restriction of the area (or `null`), how many accepted legs
+  a restriction would ask to cancel, how many legs it would hold, and that new transport requests to or from the area
+  would be refused with `DESTINATION_UNREACHABLE`.
+- **Request, execution:** needs `restrictionId` (1 to 100 characters, counted as characters, no control character; the
+  caller mints it, and a retry of the same id with the same request answers the same restriction). Answers
+  `{dry_run: false, restriction: {...}}`.
+- **Lift:** `requestedBy` names who asks, on a dry run and on an execution; a bad name is refused whatever the state of
+  the restriction. A dry run answers the restriction as it is now, refuses a bad requester or attribution like an execution does, and calls nothing that writes; an execution asks
+  amr-fleet-control to reopen the area, and lifting a restriction that is lifting or lifted answers it unchanged.
+- **The restriction** is shown in camelCase and in location vocabulary only (`restrictionId`, `area`, `locationCodes`,
+  `status`, `stalled`, `stallCause`, `reason`, `requestedBy`, `requestedAt`, `clearedAt`, `liftRequestedAt`, `liftedAt`,
+  `liftedBy`, `closeAttempts`, `reopenAttempts`, `closeError`, `reopenError`; the optional ones only when set).
+- **Attribution:** an execution is stamped `initiated_by` `{via: "mcp", proposal_id, approved_by, agent_id}` into the
+  events it raises (from the optional `proposalId`, `approvedBy` and `agentId`, each at most 128 characters); a REST write
+  carries none.
+- **Not a safety function:** a person is protected by the robot's own safety-rated scanner and stop circuit. "Area cleared"
+  means "the fleet controller holds no reservation there and sends no robot there".
+
+`cmd/mcp` only writes the rows (the restriction, its events and the leg cancellations); `cmd/api`'s loops execute and
+publish them, so the area closes and the facts leave while the one `cmd/api` replica runs.
 
 | Other surface | Name |
 | --- | --- |
 | Resource template | `station`: `warehouse://material-flow-control/stations/{stationId}` (JSON of one station queue) |
 | Prompt | `review_transport` (argument `transportRequestId`): read the transport, its container and its station, and report the waiting leg and its cause |
 
-A failed read is an `isError` tool result `<code>: <detail>`, with the REST adapter's codes:
+A failed call is an `isError` tool result `<code>: <detail>`, with the REST adapter's codes:
 `transport-request-not-found`, `transport-request-expired` (an id whose ended order the retention purged, ruling
-P4-R22), `container-track-not-found`, `station-not-found`, `asrs-not-found`, `invalid-parameter`; any other error is logged and answered `internal-error` with no infrastructure detail.
+P4-R22), `container-track-not-found`, `station-not-found`, `asrs-not-found`, `invalid-parameter`; the two restriction
+tools add `invalid-argument` (a blank or bad argument, or a restriction that fails validation), `unknown-area`,
+`area-already-restricted`, `area-restriction-conflict` and `area-restriction-not-found`. Any other error is logged and
+answered `internal-error` with no infrastructure detail.
 
 ## A2A (`cmd/a2a`, :8093)
 
@@ -62,7 +101,7 @@ code wherever the outcome is shared. Four codes exist only on the agent surfaces
 ## Spans
 
 Every tool and skill call is one span: `mcp.tool <name>` or `a2a.skill <id>` (`a2a.skill unknown` for an id the card
-does not offer), with `gen_ai.operation.name=execute_tool`, `gen_ai.tool.name` and `warehouse.authority=L1`.
+does not offer), with `gen_ai.operation.name=execute_tool`, `gen_ai.tool.name` and `warehouse.authority` (`L1`, or `L3` for the two restriction tools).
 
 ## Kong paths
 

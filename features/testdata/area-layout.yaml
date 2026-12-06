@@ -1,0 +1,27 @@
+# The example material-flow layout plus one automation area over both output ports of ASRS1 (a pick from the AS/RS
+# cannot avoid it). Test fixture: the example layout, the chart's copy and the e2e copy carry no areas.
+siteId: WH1
+fleet:
+  fleetId: AMR1
+  legsPerRobotHour: 30
+asrs:
+  - asrsId: ASRS1
+    locationCode: WH1-AUTO-ASRS-ASRS1-00-00-S
+    retrievalsPerUnitHour: 60
+    ports:
+      - {portId: IN1, kind: INPUT, locationCode: WH1-AUTO-ASRS-ASRS1-01-00-IN1, handoffPointId: ASRS1-IN1}
+      - {portId: OUT1, kind: OUTPUT, locationCode: WH1-AUTO-ASRS-ASRS1-01-00-OUT1, handoffPointId: ASRS1-OUT1}
+      - {portId: IN2, kind: INPUT, locationCode: WH1-AUTO-ASRS-ASRS1-02-00-IN2, handoffPointId: ASRS1-IN2}
+      - {portId: OUT2, kind: OUTPUT, locationCode: WH1-AUTO-ASRS-ASRS1-02-00-OUT2, handoffPointId: ASRS1-OUT2}
+stations:
+  - {stationId: ST1, locationCode: WH1-GTP-ST1, handoffPointId: ST1, bufferLimit: 2}
+handoffs:
+  - {locationCode: WH1-RCV-DEC1, handoffPointId: ST2, kind: DECANT}
+  - {locationCode: WH1-PCK-PK1, handoffPointId: PK1, kind: PACK}
+  - {locationCode: WH1-FWD-FWD1, handoffPointId: FWD1, kind: FORWARD}
+clarificationPoints:
+  - {locationCode: WH1-CLR-CLR1, handoffPointId: CLR1}
+areas:
+  - name: RACK_FACE
+    locationCodes: [WH1-AUTO-ASRS-ASRS1-01-00-OUT1, WH1-AUTO-ASRS-ASRS1-02-00-OUT2]
+    amr: {fleetId: AMR1, areaId: RACK_FACE}

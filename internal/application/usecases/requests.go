@@ -108,6 +108,13 @@ func (f *flow) decide(req transportrequest.Request, src layout.Place, srcOK bool
 	if err != nil {
 		return nil, transportrequest.ReasonDestinationUnreachable, err.Error(), nil
 	}
+	name, code, err := f.areaRefusal(src, plan)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if name != "" {
+		return nil, transportrequest.ReasonDestinationUnreachable, fmt.Sprintf("the place %s is in automation area %s, which is restricted for entry", code, name), nil
+	}
 	t, err := f.track(req.ContainerID)
 	if err != nil {
 		return nil, "", "", err

@@ -46,7 +46,7 @@ func newPostgresAPI(t *testing.T) *pgAPI {
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc, err := usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: uow, Lock: postgres.NewFlowLock(pool),
 		Requests: postgres.NewRequests(pool), Orders: postgres.NewOrders(pool), Tracks: tracks, Stations: postgres.NewStations(pool),
-		Capacities: postgres.NewCapacities(pool), Units: postgres.NewUnits(pool), Commands: postgres.NewCommands(pool),
+		Capacities: postgres.NewCapacities(pool), Units: postgres.NewUnits(pool), Commands: postgres.NewCommands(pool), Restrictions: postgres.NewRestrictions(pool),
 		Inbox: postgres.NewProcessedEvents(pool), Sink: events.NewSink(postgres.NewOutboxRepo(pool), memory.NewIDs("ev").NewID),
 		Asrs: memory.NewAsrs(), Amr: memory.NewAmr(), Clock: clock, IDs: memory.NewIDs("to"),
 		Metrics: &memory.Metrics{}, Kick: &memory.Kicker{}, Log: discard})

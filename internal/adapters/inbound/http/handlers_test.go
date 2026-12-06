@@ -13,9 +13,11 @@ import (
 
 	mfchttp "github.com/IQVO/material-flow-control/internal/adapters/inbound/http"
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/memory"
+	"github.com/IQVO/material-flow-control/internal/application/ports"
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
 	"github.com/IQVO/material-flow-control/internal/config"
 	ct "github.com/IQVO/material-flow-control/internal/domain/containertrack"
+	"github.com/IQVO/material-flow-control/internal/domain/layout"
 )
 
 var t0 = time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
@@ -29,6 +31,10 @@ type api struct {
 	tracks *memory.Tracks
 	orders *memory.Orders
 	store  *memory.Store
+	svc    *usecases.Service
+	idem   *memory.Idempotency
+	amr    *memory.Amr
+	clock  *memory.Clock
 }
 
 func newAPI(t *testing.T, opts ...func(*mfchttp.Server)) *api {
@@ -37,19 +43,32 @@ func newAPI(t *testing.T, opts ...func(*mfchttp.Server)) *api {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return newAPIOver(t, l, opts...)
+}
+
+// newAPIOver is the production router over the memory doubles for the given layout.
+func newAPIOver(t *testing.T, l *layout.Layout, opts ...func(*mfchttp.Server)) *api {
+	t.Helper()
+	return newAPIRestrictions(t, l, func(r ports.Restrictions) ports.Restrictions { return r }, opts...)
+}
+
+// newAPIRestrictions is newAPIOver with the restriction repository wrapped by wrap.
+func newAPIRestrictions(t *testing.T, l *layout.Layout, wrap func(ports.Restrictions) ports.Restrictions, opts ...func(*mfchttp.Server)) *api {
+	t.Helper()
 	s := memory.NewStore()
 	clock := memory.NewClock(t0)
-	a := &api{t: t, events: memory.NewEvents(s), tracks: memory.NewTracks(s), orders: memory.NewOrders(s), store: s}
-	uow := memory.NewUnitOfWork(s)
+	a := &api{t: t, events: memory.NewEvents(s), tracks: memory.NewTracks(s), orders: memory.NewOrders(s), store: s, idem: memory.NewIdempotency(s)}
+	uow, amr := memory.NewUnitOfWork(s), memory.NewAmr()
 	svc, err := usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: uow, Lock: memory.FlowLock{},
 		Requests: memory.NewRequests(s), Orders: a.orders, Tracks: a.tracks, Stations: memory.NewStations(s),
-		Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s), Commands: memory.NewCommands(s), Inbox: memory.NewInbox(s),
-		Sink: a.events, Asrs: memory.NewAsrs(), Amr: memory.NewAmr(), Clock: clock, IDs: memory.NewIDs("to"),
+		Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s), Commands: memory.NewCommands(s), Restrictions: wrap(memory.NewRestrictions(s)), Inbox: memory.NewInbox(s),
+		Sink: a.events, Asrs: memory.NewAsrs(), Amr: amr, Clock: clock, IDs: memory.NewIDs("to"),
 		Metrics: &memory.Metrics{}, Kick: &memory.Kicker{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	idem := mfchttp.NewIdempotency(memory.NewIdempotency(s), uow, clock)
+	a.svc, a.amr, a.clock = svc, amr, clock
+	idem := mfchttp.NewIdempotency(a.idem, uow, clock)
 	srv := &mfchttp.Server{Service: svc, Idempotency: idem.Middleware, Readiness: mfchttp.NewReadiness(time.Second, time.Second)}
 	for _, o := range opts {
 		o(srv)

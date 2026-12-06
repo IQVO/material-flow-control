@@ -110,6 +110,15 @@ func (r *reader) dur(name string, def int, unit time.Duration) time.Duration {
 	return time.Duration(r.pos(name, def)) * unit
 }
 
+// deadlineOverTimeout records the boot error of a close deadline that is not longer than the HTTP timeout of a call:
+// the deadline settles a close whose answer never came, which is sound only when a call sent before it has ended.
+func (r *reader) deadlineOverTimeout(c config) {
+	if c.UseCases.AreaCloseDeadline <= c.SubsystemTimeout {
+		r.errs = append(r.errs, fmt.Errorf("AREA_CLOSE_DEADLINE_SECONDS (%d s) must be longer than SUBSYSTEM_TIMEOUT_MS (%d ms)",
+			c.UseCases.AreaCloseDeadline/time.Second, c.SubsystemTimeout/time.Millisecond))
+	}
+}
+
 func loadConfig(getenv func(string) string) (config, error) {
 	r := &reader{getenv: getenv}
 	c := config{DatabaseURL: r.must("DATABASE_URL"), AsrsURL: r.must("ASRS_CONTROL_URL"), AmrURL: r.must("AMR_FLEET_CONTROL_URL"),
@@ -131,9 +140,12 @@ func loadConfig(getenv func(string) string) (config, error) {
 	c.UseCases.LegRetryLimit = r.num("LEG_RETRY_LIMIT", c.UseCases.LegRetryLimit)
 	c.UseCases.LegRequestDeadline = r.dur("LEG_REQUEST_DEADLINE_SECONDS", 300, time.Second)
 	c.UseCases.LegTimeout = r.dur("LEG_TIMEOUT_SECONDS", 900, time.Second)
+	c.UseCases.AreaCommandRetry = r.dur("AREA_COMMAND_RETRY_SECONDS", 5, time.Second)
+	c.UseCases.AreaCloseDeadline = r.dur("AREA_CLOSE_DEADLINE_SECONDS", 60, time.Second)
 	c.Retention = retention{Orders: r.hours("ORDER_RETENTION_HOURS", 720, minOrderRetentionHours),
 		Moves: r.hours("CONTAINER_MOVE_RETENTION_HOURS", 720, 1), Commands: r.hours("COMMAND_RETENTION_HOURS", 720, 1),
 		Outbox: r.hours("OUTBOX_RETENTION_HOURS", 168, 1), Batch: r.pos("PURGE_BATCH", 1000)}
+	r.deadlineOverTimeout(c)
 	// carry (plan 03 Task 16 review parity): a set-but-unknown LOG_LEVEL is a boot error, never a silent info.
 	if _, err := telemetry.ParseLogLevel(c.LogLevel); err != nil {
 		r.errs = append(r.errs, err)

@@ -39,7 +39,7 @@ func coverageDeps(s *memory.Store) usecases.Deps {
 	return usecases.Deps{
 		UoW: memory.NewUnitOfWork(s), Lock: memory.FlowLock{}, Requests: memory.NewRequests(s), Orders: memory.NewOrders(s),
 		Tracks: memory.NewTracks(s), Stations: memory.NewStations(s), Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s),
-		Commands: memory.NewCommands(s), Inbox: memory.NewInbox(s), Sink: memory.NewEvents(s), Clock: memory.NewClock(t0),
+		Commands: memory.NewCommands(s), Restrictions: memory.NewRestrictions(s), Inbox: memory.NewInbox(s), Sink: memory.NewEvents(s), Clock: memory.NewClock(t0),
 		IDs: memory.NewIDs("u"), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 }
 
@@ -52,7 +52,7 @@ func TestNewServiceRefusesAMissingLayoutOrDependency(t *testing.T) {
 		err.Error() != "usecases: a layout is required" {
 		t.Fatalf("nil layout = %v", err)
 	}
-	for _, name := range []string{"UoW", "Lock", "Requests", "Orders", "Tracks", "Stations", "Capacities", "Units", "Commands",
+	for _, name := range []string{"UoW", "Lock", "Requests", "Orders", "Tracks", "Stations", "Capacities", "Units", "Commands", "Restrictions",
 		"Inbox", "Sink", "Clock", "IDs"} {
 		d := coverageDeps(memory.NewStore())
 		f := reflect.ValueOf(&d).Elem().FieldByName(name)

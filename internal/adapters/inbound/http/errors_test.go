@@ -13,7 +13,9 @@ func TestEveryProblemDeclaresItsReplayClass(t *testing.T) {
 	want := map[string]replayClass{"bad-request": classFinal, "invalid-parameter": classFinal, "transport-request-conflict": classFinal,
 		"transport-request-not-found": classRetryable, "container-track-not-found": classRetryable, "station-not-found": classFinal, // ruling P4-R12
 		"unknown-location": classFinal, "transport-ended": classRetryable, "transport-not-cancellable": classRetryable,
-		"not-in-clarification": classRetryable, "transport-request-expired": classFinal} // ruling P4-R22
+		"not-in-clarification": classRetryable, "transport-request-expired": classFinal, // ruling P4-R22
+		"area-restriction-conflict": classFinal, "unknown-area": classFinal, "area-already-restricted": classFinal,
+		"area-restriction-not-found": classRetryable}
 	// Two errors share invalid-parameter, so the missing set is a copy (the brief deleted from want itself).
 	missing := maps.Clone(want)
 	for _, e := range problemCatalogue {
@@ -37,5 +39,15 @@ func TestEveryProblemDeclaresItsReplayClass(t *testing.T) {
 	}
 	if problemFor(usecases.ErrNotCancellable).status != http.StatusConflict {
 		t.Fatal("transport-not-cancellable is a 409")
+	}
+	for err, want := range map[error]int{usecases.ErrInvalidRestriction: http.StatusBadRequest, usecases.ErrRestrictionConflict: http.StatusConflict,
+		usecases.ErrUnknownArea: http.StatusUnprocessableEntity, usecases.ErrAreaAlreadyRestricted: http.StatusConflict,
+		usecases.ErrRestrictionNotFound: http.StatusNotFound} {
+		if got := problemFor(err).status; got != want {
+			t.Fatalf("%v: status %d, want %d", err, got, want)
+		}
+	}
+	if got := problemFor(usecases.ErrInvalidRestriction).slug; got != "invalid-parameter" {
+		t.Fatalf("an invalid restriction answers %q, want the shared invalid-parameter", got)
 	}
 }

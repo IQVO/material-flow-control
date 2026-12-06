@@ -95,7 +95,7 @@ func newEnvWithLayout(t *testing.T, l *layout.Layout) *env {
 	var err error
 	e.svc, err = usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{
 		UoW: memory.NewUnitOfWork(s), Lock: memory.FlowLock{}, Requests: memory.NewRequests(s), Orders: e.orders, Tracks: e.tracks,
-		Stations: memory.NewStations(s), Capacities: caps, Units: memory.NewUnits(s), Commands: e.cmds, Inbox: memory.NewInbox(s),
+		Stations: memory.NewStations(s), Capacities: caps, Units: memory.NewUnits(s), Commands: e.cmds, Restrictions: memory.NewRestrictions(s), Inbox: memory.NewInbox(s),
 		Sink: e.events, Asrs: e.asrs, Amr: e.amr, Clock: clock, IDs: memory.NewIDs("u"), Metrics: e.metrics, Kick: &memory.Kicker{},
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
