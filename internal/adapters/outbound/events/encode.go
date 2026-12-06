@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/IQVO/material-flow-control/internal/domain/arearestriction"
 	"github.com/IQVO/material-flow-control/internal/domain/capacity"
 	"github.com/IQVO/material-flow-control/internal/domain/containertrack"
 	"github.com/IQVO/material-flow-control/internal/domain/transportorder"
@@ -119,6 +120,9 @@ func describe(e any) (occurrence, error) {
 		return occurrence{"subsystemcapacity", "SubsystemCapacityChanged", s.Subject(), s.MeasuredAt, subsystemCapacityChanged{string(s.Kind),
 			s.ID, string(s.Status), s.UnitsTotal, s.UnitsAvailable, s.OpenWork, s.CapacityPerHour, s.BufferLimit, s.Occupied,
 			s.QueueDepth, s.MeasuredAt.UTC()}}, nil
+	case arearestriction.AreaRestricted, arearestriction.AreaClearedForEntry, arearestriction.AreaEntryRevoked,
+		arearestriction.AreaRestrictionStalled, arearestriction.AreaRestrictionLifted:
+		return describeAreaRestriction(e)
 	default:
 		return occurrence{}, fmt.Errorf("events: no CloudEvents encoder for %T", e)
 	}

@@ -65,3 +65,13 @@ func WithPanicRoute(h http.Handler, idem func(http.Handler) http.Handler) http.H
 	mux.With(idem).Post(PanicPath, func(http.ResponseWriter, *http.Request) { panic("handler panic") })
 	return mux
 }
+
+// Routes lists every "METHOD pattern" the router serves.
+func Routes(h http.Handler) []string {
+	var out []string
+	_ = chi.Walk(h.(chi.Routes), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		out = append(out, method+" "+route)
+		return nil
+	})
+	return out
+}

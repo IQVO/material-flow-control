@@ -6,7 +6,8 @@ import (
 
 // Authority levels (Agentic Standard v2, AS-1). Every registered tool declares exactly one of
 // these in its Meta under authorityMetaKey (warehouse-docs agents/fleet/agent-authority.md). This
-// surface is read-only (ADR 0007), so every tool is L1: a pure read of this context's own state.
+// surface is read-only (ADR 0007) except for two authority L3 restriction tools (ADR 0010), so every other tool is L1:
+// a pure read of this context's own state.
 // L2..L4 are declared but unused on purpose: the fleet's pinned declaration shape is the SAME
 // const ladder in every repo.
 const (
@@ -17,7 +18,7 @@ const (
 	// authorityL2 is a pure recommendation: computes a proposal, changes nothing.
 	authorityL2 = "L2" //nolint:unused // fleet-pinned shape; no L2 tool on this read-only surface
 	// authorityL3 mutates state; the caller is accountable.
-	authorityL3 = "L3" //nolint:unused // fleet-pinned shape; no L3 tool on this read-only surface
+	authorityL3 = "L3"
 	// authorityL4 mutates state inside an envelope an ADR of this context grants; none exists.
 	authorityL4 = "L4" //nolint:unused // fleet-pinned shape; no L4 tool on this read-only surface
 )

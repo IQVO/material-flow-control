@@ -8,7 +8,7 @@ import (
 	"github.com/IQVO/material-flow-control/internal/application/facts"
 )
 
-// The amr-fleet-control payloads (contracts/amr-fleet-control.asyncapi.yaml, pinned at 09a8f19). robot_timestamp is
+// The amr-fleet-control payloads (contracts/amr-fleet-control.asyncapi.yaml, pinned at the commit contracts/pinned.json names). robot_timestamp is
 // ignored and map_version is checked but not applied (tolerant reader).
 //
 // carry (Task 15 review): every field plan 03's Task 13 schema table requires is required here, a present robot needs
@@ -131,8 +131,18 @@ func (d fleetCapacityData) check() error {
 		"legs_active", d.LegsActive)
 }
 
-// AmrHandlers maps the five consumed amr-fleet-control types to the use cases.
+// AmrHandlers maps the nine consumed amr-fleet-control types to the use cases: the five mission and fleet facts
+// and the four traffic-area facts (amr_areas.go).
 func AmrHandlers(f Facts) map[string]HandlerFunc {
+	handlers := areaHandlers(f)
+	for typ, h := range missionHandlers(f) {
+		handlers[typ] = h
+	}
+	return handlers
+}
+
+// missionHandlers maps the five consumed mission and fleet types to the use cases.
+func missionHandlers(f Facts) map[string]HandlerFunc {
 	return map[string]HandlerFunc{
 		TypeLegAssigned: handle(func(ctx context.Context, id, typ string, d legAssignedData) error {
 			return f.OnLegAssigned(ctx, id, typ, facts.LegAssigned{LegID: d.LegID, FleetID: d.FleetID, ContainerID: d.ContainerID, From: d.From,

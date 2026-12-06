@@ -11,7 +11,8 @@ import (
 
 // errorCatalogue names each typed error a read can meet with the SAME slug the REST adapter puts
 // in its problem `type` (internal/adapters/inbound/http/errors.go), so a client sees one error
-// vocabulary over both surfaces. Only the errors a READ can raise are listed.
+// vocabulary over both surfaces; the one exception is ErrInvalidRestriction, which a tool answers as its own
+// invalid-argument, like a blank id.
 var errorCatalogue = []struct {
 	target error
 	slug   string
@@ -22,6 +23,12 @@ var errorCatalogue = []struct {
 	{usecases.ErrStationNotFound, "station-not-found"},
 	{usecases.ErrAsrsNotFound, "asrs-not-found"}, // carry (Task 20 review); asrs-control's slug for the same outcome
 	{usecases.ErrInvalidRequest, "invalid-parameter"},
+	// the errors of the two authority L3 tools (ADR 0010)
+	{usecases.ErrInvalidRestriction, "invalid-argument"},
+	{usecases.ErrUnknownArea, "unknown-area"},
+	{usecases.ErrAreaAlreadyRestricted, "area-already-restricted"},
+	{usecases.ErrRestrictionConflict, "area-restriction-conflict"},
+	{usecases.ErrRestrictionNotFound, "area-restriction-not-found"},
 }
 
 // slugFor returns the REST slug of err; ok is false for an untyped error.

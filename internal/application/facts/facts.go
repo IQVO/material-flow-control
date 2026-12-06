@@ -122,3 +122,49 @@ type FleetCapacity struct {
 	LegsActive      int
 	At              time.Time
 }
+
+// TrafficAreaClosed is amr-fleet-control's TrafficAreaClosed: the bound area reached CLOSED. HandoffPointIDs is
+// kept for logs only: it is never applied and never published. At is the producer's closed_at.
+type TrafficAreaClosed struct {
+	FleetID         string
+	AreaID          string
+	ClosureID       string
+	MapVersion      string
+	HandoffPointIDs []string
+	At              time.Time
+}
+
+// TrafficAreaClosureReverted is amr-fleet-control's TrafficAreaClosureReverted: the closure of the bound area
+// is no longer closed. RobotsInside (manufacturer/serial_number) is kept for logs only. At is reverted_at.
+type TrafficAreaClosureReverted struct {
+	FleetID         string
+	AreaID          string
+	ClosureID       string
+	MapVersion      string
+	HandoffPointIDs []string
+	RobotsInside    []string
+	At              time.Time
+}
+
+// TrafficAreaReopened is amr-fleet-control's TrafficAreaReopened: the bound area is open to traffic again. At is
+// reopened_at.
+type TrafficAreaReopened struct {
+	FleetID         string
+	AreaID          string
+	ClosureID       string
+	MapVersion      string
+	HandoffPointIDs []string
+	At              time.Time
+}
+
+// TrafficAreaClearanceStalled is amr-fleet-control's TrafficAreaClearanceStalled: the closure waits for robots
+// that do not leave. RobotsInside (manufacturer/serial_number) is kept for logs only. At is stalled_at.
+type TrafficAreaClearanceStalled struct {
+	FleetID         string
+	AreaID          string
+	ClosureID       string
+	MapVersion      string
+	HandoffPointIDs []string
+	RobotsInside    []string
+	At              time.Time
+}

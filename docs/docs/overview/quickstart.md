@@ -14,7 +14,7 @@ mandatory variable is a boot error that names it (one JSON line, exit code 1).
 
 The end-to-end floor is Postgres 16, `confluentinc/confluent-local:7.6.1` (Kafka), Eclipse Mosquitto 2.0.20 (the
 subsystems' PLC link, not used by this service), `IQVO/equipment-emulator` (the simulated AS/RS and robots),
-`IQVO/asrs-control` built from `b23a5a2` (the commit `contracts/pinned.json` pins) and `IQVO/amr-fleet-control` built from `09a8f19` (the commit `contracts/pinned.json` pins). Start the
+`IQVO/asrs-control` built from the commit `contracts/pinned.json` pins and `IQVO/amr-fleet-control` built from its v0.1.2 release (`7459780`, whose contracts are the pinned ones). Start the
 infrastructure:
 
 ```bash
@@ -58,9 +58,12 @@ answer with `Idempotency-Replayed: true`. Progress arrives on `warehouse.materia
 (`TransportAccepted`, `ContainerArrivedAtStation`, `TransportCompleted`); `GET /transport-requests/task-1.1` is for
 operators, never for polling.
 
-## The read-only agents
+## The agents
 
 ```bash
 DATABASE_URL=$DATABASE_URL MFC_LAYOUT_FILE=config/flow-layout.example.yaml go run ./cmd/mcp
 DATABASE_URL=$DATABASE_URL MFC_LAYOUT_FILE=config/flow-layout.example.yaml A2A_AGENT_URL=http://localhost:8093/ go run ./cmd/a2a
 ```
+
+`cmd/a2a` and the five read tools of `cmd/mcp` only read; the two L3 restriction tools of `cmd/mcp` write, and only on an
+explicit `dryRun: false` (see [Agents](/docs/ecosystem/agents)).

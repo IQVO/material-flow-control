@@ -44,7 +44,7 @@ func seedPick(t *testing.T, url string) {
 	svc, err := usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: postgres.NewUnitOfWork(pool),
 		Lock: postgres.NewFlowLock(pool), Requests: postgres.NewRequests(pool), Orders: postgres.NewOrders(pool),
 		Tracks: postgres.NewTracks(pool), Stations: postgres.NewStations(pool), Capacities: postgres.NewCapacities(pool),
-		Units: postgres.NewUnits(pool), Commands: postgres.NewCommands(pool), Inbox: postgres.NewProcessedEvents(pool),
+		Units: postgres.NewUnits(pool), Commands: postgres.NewCommands(pool), Restrictions: postgres.NewRestrictions(pool), Inbox: postgres.NewProcessedEvents(pool),
 		Sink: memory.NewEvents(memory.NewStore()), Clock: memory.NewClock(now), IDs: memory.NewIDs("it-"),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {

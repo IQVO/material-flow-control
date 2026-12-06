@@ -13,7 +13,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	inboundmcp "github.com/IQVO/material-flow-control/internal/adapters/inbound/mcp"
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/memory"
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/postgres"
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
@@ -43,7 +42,7 @@ func seedPick(t *testing.T, url string) {
 	svc, err := usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: postgres.NewUnitOfWork(pool),
 		Lock: postgres.NewFlowLock(pool), Requests: postgres.NewRequests(pool), Orders: postgres.NewOrders(pool),
 		Tracks: postgres.NewTracks(pool), Stations: postgres.NewStations(pool), Capacities: postgres.NewCapacities(pool),
-		Units: postgres.NewUnits(pool), Commands: postgres.NewCommands(pool), Inbox: postgres.NewProcessedEvents(pool),
+		Units: postgres.NewUnits(pool), Commands: postgres.NewCommands(pool), Restrictions: postgres.NewRestrictions(pool), Inbox: postgres.NewProcessedEvents(pool),
 		Sink: memory.NewEvents(memory.NewStore()), Clock: memory.NewClock(now), IDs: memory.NewIDs("it-"),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
@@ -95,18 +94,18 @@ func callTool(t *testing.T, session *sdk.ClientSession, name, args string) map[s
 }
 
 // The composition root end to end: migrations, the Postgres read repositories, the Reader, the MCP adapter
-// and the router, driven by the SDK client over Streamable HTTP. It reads what the write side stored and
-// writes nothing itself.
-func TestMCPServesPostgresBackedReadsAndWritesNothing(t *testing.T) {
+// and the router, driven by the SDK client over Streamable HTTP. The read tools read what the write side stored and
+// write nothing (a dry run of the restriction tools writes nothing either: TestAnExecutedRestrictionIsOneRowAndTwoEvents...).
+func TestTheReadToolsAndADryRunWriteNothing(t *testing.T) {
 	url := pgtest.URL(t)
 	seedPick(t, url)
 	before, sums := rowCounts(t, url), tableFingerprints(t, url)
-	reads, closeReads, err := buildReads(context.Background(), config{DatabaseURL: url, MigrationsURL: url, LayoutFile: layoutFile})
+	handler, closeAll, err := buildHandler(context.Background(), config{DatabaseURL: url, MigrationsURL: url, LayoutFile: layoutFile})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer closeReads()
-	srv := httptest.NewServer(newRouter(inboundmcp.Handler(inboundmcp.NewServer(inboundmcp.Deps{Reads: reads})), quiet(), "material-flow-control-mcp"))
+	defer closeAll()
+	srv := httptest.NewServer(newRouter(handler, quiet(), "material-flow-control-mcp"))
 	defer srv.Close()
 	session, err := sdk.NewClient(&sdk.Implementation{Name: "it", Version: "0"}, nil).
 		Connect(context.Background(), &sdk.StreamableClientTransport{Endpoint: srv.URL + "/mcp"}, nil)

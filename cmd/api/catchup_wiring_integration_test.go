@@ -52,7 +52,7 @@ func TestWireGatesThePostsAndTheTickOnTheCatchUp(t *testing.T) {
 	var ticks atomic.Int32
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	a.tickLoop(ctx, func(context.Context) (int, error) { ticks.Add(1); return 0, nil })
+	a.tickLoop(ctx, "tick failed", func(context.Context) (int, error) { ticks.Add(1); return 0, nil })
 	if n := ticks.Load(); n != 0 {
 		t.Fatalf("the wired tick loop ran %d ticks before the catch-up, want 0", n)
 	}

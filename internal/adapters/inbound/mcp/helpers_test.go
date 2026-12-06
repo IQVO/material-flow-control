@@ -44,14 +44,24 @@ func newReader(t *testing.T) (*usecases.Reader, *memory.Store) {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	r, st := newReader(t)
-	return &harness{t: t, session: connect(t, inboundmcp.Deps{Reads: r}), store: st}
+	return &harness{t: t, session: connect(t, inboundmcp.Deps{Reads: r, Writes: &writesFake{}}), store: st}
+}
+
+// mustServer is the server for deps, which the test has given a write seam.
+func mustServer(t *testing.T, deps inboundmcp.Deps) *sdk.Server {
+	t.Helper()
+	server, err := inboundmcp.NewServer(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server
 }
 
 func connect(t *testing.T, deps inboundmcp.Deps) *sdk.ClientSession {
 	t.Helper()
 	ctx := context.Background()
 	clientTransport, serverTransport := sdk.NewInMemoryTransports()
-	serverSession, err := inboundmcp.NewServer(deps).Connect(ctx, serverTransport, nil)
+	serverSession, err := mustServer(t, deps).Connect(ctx, serverTransport, nil)
 	if err != nil {
 		t.Fatalf("server connect: %v", err)
 	}

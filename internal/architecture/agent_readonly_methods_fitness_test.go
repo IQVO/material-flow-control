@@ -69,7 +69,7 @@ func agentWriteMethodViolations(f *ast.File, names map[string]string) []string {
 
 // carry (Task 21 review): the allowlist above judges package-qualified identifiers only, so a write METHOD on a
 // value an allowlisted constructor returned (postgres.NewTracks(pool).Save, pool.Exec) and a raw driver import
-// got through. Each fixture below passed TestAgentSurfacesAreReadOnly's rules on 6944c95.
+// got through. Each fixture below passed TestAgentSurfacesExposeOnlyTheirApprovedWrites's rules on 6944c95.
 func TestAgentReadOnlySensorRefusesWriteMethodsAndRawDrivers(t *testing.T) {
 	a2aSurface := agentSurfaces[1]
 	pg := "import \"" + modulePath + "/internal/adapters/outbound/postgres\"\n"

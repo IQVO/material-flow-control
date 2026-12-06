@@ -22,7 +22,14 @@ info:
     `invalid-parameter`, `leg-not-found`. RETRYABLE refusals release the key, so a retry under the same key executes
     again: `fleet-not-found`, `robot-not-found`, `unknown-handoff-point`, `handoff-unreachable` (the map file and the
     robot registry can change inside the window), `container-busy`, `fleet-unavailable`, `leg-not-cancellable`,
-    `leg-ended`.
+    `leg-ended`, and for the closure of an area (ADR 0008) `area-not-found` (a new map version may add the area),
+    `area-already-closing` (another closure holds the area, a state that changes), `closure-not-found` and, on
+    `POST /fleets/{fleetId}/legs`, `area-closed` (a handoff point of the leg is in a closing area).
+
+    **Area closures.** `POST /fleets/{fleetId}/area-closures` starts closing one traffic area: `202`, the closure is
+    `CLEARING` until no robot is inside, then `CLOSED`; a robot inside is never evicted. The same `closure_id` again is
+    the same answer. `POST .../area-closures/{closureId}/reopening` opens the area again (`200`, also for a closure that
+    is already `OPEN`). The closures are read one by id, listed for the fleet and per area on the fleet read.
 
     **Errors** are RFC 9457 `application/problem+json` with a stable `code`. No authentication (fleet rule).
 
@@ -34,6 +41,8 @@ tags:
     description: Transport legs and their cancellation.
   - name: fleet
     description: The fleet, its capacity and its robots.
+  - name: closures
+    description: Closing a traffic area to traffic, reading its closure and reopening it.
   - name: health
     description: Probes.
 
@@ -59,7 +68,7 @@ paths:
     get:
       operationId: getFleet
       summary: Read the fleet
-      description: The map, the handoff points (sorted ids), every robot of the registry (without factsheets) and the capacity snapshot.
+      description: The map, the handoff points (sorted ids), every robot of the registry (without factsheets), the traffic areas with their kind, limits, the robots holding an element of them and, while an area is closing or closed, its closure, and the capacity snapshot. A robot waiting at a closed area says so (`waiting_for_area`).
       tags: [fleet]
       parameters: [{$ref: '#/components/parameters/FleetId'}]
       responses:
@@ -71,7 +80,7 @@ paths:
       operationId: requestLeg
       summary: Request a transport leg
       description: |
-        `from_handoff_point_id` and `to_handoff_point_id` are handoff points of the fleet's map (AS/RS ports, stations). The leg is QUEUED until a robot is assigned (`LegAssigned`), then the robot picks the container at `from` (`ContainerPickedUp`) and drops it at `to` (`LegCompleted`), or the leg ends `LegFailed` with a reason. A leg is refused at once when the container already has an open leg (`422 container-busy`), a handoff point is unknown (`422 unknown-handoff-point`), no route joins them (`422 handoff-unreachable`) or no robot is online (`422 fleet-unavailable`). `reference` is echoed in every event of the leg.
+        `from_handoff_point_id` and `to_handoff_point_id` are handoff points of the fleet's map (AS/RS ports, stations). The leg is QUEUED until a robot is assigned (`LegAssigned`), then the robot picks the container at `from` (`ContainerPickedUp`) and drops it at `to` (`LegCompleted`), or the leg ends `LegFailed` with a reason. A leg is refused at once when the container already has an open leg (`422 container-busy`), a handoff point is unknown (`422 unknown-handoff-point`), a handoff point is in an area that is closing or closed (`422 area-closed`), no route joins them (`422 handoff-unreachable`) or no robot is online (`422 fleet-unavailable`). `reference` is echoed in every event of the leg.
       tags: [legs]
       parameters: [{$ref: '#/components/parameters/FleetId'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody:
@@ -130,11 +139,83 @@ paths:
         '200': {description: The robot., content: {application/json: {schema: {$ref: '#/components/schemas/Robot'}}}}
         '400': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/NotFound'}
+  /fleets/{fleetId}/area-closures:
+    post:
+      operationId: requestAreaClosure
+      summary: Close an area to traffic
+      description: |
+        Starts closing the traffic area `area_id` under the caller's own `closure_id`. The answer is `202` with the closure
+        `CLEARING`: no robot is sent into the area any more, a robot already inside may leave, and the closure turns `CLOSED`
+        once nobody is inside. Fleet control never evicts a robot. Repeating the `closure_id` of the area's current closure
+        answers `202` with the same closure. Another `closure_id` on an area that is closing is `409 area-already-closing`
+        (RETRYABLE); the id of another area's closure, an id that was used and reopened, an empty id or a blank or over-long
+        `reason` is `400 invalid-parameter`; an area the map does not have is `422 area-not-found`. There is no safety function
+        here: a person is protected by the robot's own scanner.
+      tags: [closures]
+      parameters: [{$ref: '#/components/parameters/FleetId'}, {$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AreaClosureRequest'}}}
+      responses:
+        '202':
+          description: The area is closing (CLEARING), or the same closure was requested again.
+          headers:
+            Location: {description: The closure., schema: {type: string}}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AreaClosure'}}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/ClosureConflict'}
+        '422': {$ref: '#/components/responses/ClosureRefused'}
+    get:
+      operationId: listAreaClosures
+      summary: List the closures of the fleet
+      description: >-
+        Every closure row of the fleet in area id order, the `OPEN` ones too (a row is never deleted, so an `OPEN` row is the
+        history of its area), and the rows of areas the map no longer has, with nobody inside. `items` is `[]` when there
+        are none. Not paginated: bounded by the map's areas.
+      tags: [closures]
+      x-pagination-exempt: view
+      parameters: [{$ref: '#/components/parameters/FleetId'}]
+      responses:
+        '200': {description: The closures., content: {application/json: {schema: {$ref: '#/components/schemas/AreaClosureList'}}}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /fleets/{fleetId}/area-closures/{closureId}:
+    get:
+      operationId: getAreaClosure
+      summary: Read an area closure
+      description: The closure with the id, whatever its status, and the robots inside its area (holding an element of it or standing in it). An unknown id is `404 closure-not-found` (RETRYABLE).
+      tags: [closures]
+      parameters: [{$ref: '#/components/parameters/FleetId'}, {$ref: '#/components/parameters/ClosureId'}]
+      responses:
+        '200': {description: The closure., content: {application/json: {schema: {$ref: '#/components/schemas/AreaClosure'}}}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /fleets/{fleetId}/area-closures/{closureId}/reopening:
+    post:
+      operationId: reopenAreaClosure
+      summary: Reopen a closed area
+      description: |
+        Opens the area of the closure again; the legs that waited for it and the parked robots move in the same step. Always
+        `200` with the closure `OPEN`, also when it was already `OPEN` (a replay changes nothing). The request has no body; a body
+        sent anyway is ignored. An unknown id is `404 closure-not-found`.
+      tags: [closures]
+      parameters: [{$ref: '#/components/parameters/FleetId'}, {$ref: '#/components/parameters/ClosureId'}, {$ref: '#/components/parameters/IdempotencyKey'}]
+      responses:
+        '200':
+          description: The area is open.
+          headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AreaClosure'}}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Problem'}
 
 components:
   parameters:
     FleetId: {name: fleetId, in: path, required: true, description: "The fleet id (the map file's `fleetId`, e.g. AMR1).", schema: {$ref: '#/components/schemas/Id'}}
     LegId: {name: legId, in: path, required: true, description: The leg id (`leg-<uuid>`)., schema: {$ref: '#/components/schemas/Id'}}
+    ClosureId: {name: closureId, in: path, required: true, description: The closure id the caller named when it closed the area., schema: {$ref: '#/components/schemas/Id'}}
     Manufacturer: {name: manufacturer, in: path, required: true, description: The robot's VDA 5050 manufacturer., schema: {$ref: '#/components/schemas/Id'}}
     SerialNumber: {name: serialNumber, in: path, required: true, description: The robot's VDA 5050 serial number., schema: {$ref: '#/components/schemas/Id'}}
     IdempotencyKey:
@@ -153,14 +234,25 @@ components:
       content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
     NotFound:
       description: >-
-        `fleet-not-found` or `robot-not-found` (RETRYABLE: the map file and the robot registry can change, so the key
-        is released), or `leg-not-found` (FINAL: legs are minted here and never deleted, so the answer is replayed).
+        `fleet-not-found`, `robot-not-found` or `closure-not-found` (RETRYABLE: the map file, the robot registry and
+        the closures can change, so the key is released), or `leg-not-found` (FINAL: legs are minted here and never deleted, so the answer is replayed).
       content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
     LegRefused:
       description: >-
         The leg is refused at once, always RETRYABLE (the key is released): `unknown-handoff-point` and
         `handoff-unreachable` (a new map version may add the point or join the two), `container-busy`,
-        `fleet-unavailable`.
+        `fleet-unavailable`, and `area-closed` (a handoff point of the leg is in an area that is closing or closed; the
+        area may reopen).
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    ClosureConflict:
+      description: >-
+        `idempotency-key-reused` (FINAL: the key was used with another request) or `area-already-closing` (RETRYABLE:
+        another closure holds the area, a state that changes, so the key is released).
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    ClosureRefused:
+      description: >-
+        `area-not-found`: the area is not on this fleet's map (RETRYABLE: a new map version may add it, so the key is
+        released).
       content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
     NotReady:
       description: Postgres, Kafka or the MQTT link unreachable, or draining (`dependency-unavailable`).
@@ -187,6 +279,53 @@ components:
       type: object
       required: [manufacturer, serial_number]
       properties: {manufacturer: {type: string}, serial_number: {type: string}}
+    Area:
+      type: object
+      description: One traffic area of the map version (ADR 0007), with the robots holding a node or an edge of it, ordered by robot key.
+      required: [area_id, kind, max_speed, max_robots, robots_inside]
+      properties:
+        area_id: {type: string}
+        kind: {type: string, enum: [ROBOT_ONLY, SHARED]}
+        max_speed: {type: [number, 'null'], minimum: 0, description: Metres per second; null when the area has no speed limit.}
+        max_robots: {type: [integer, 'null'], minimum: 0, description: Null when the area has no robot limit.}
+        robots_inside: {type: array, items: {$ref: '#/components/schemas/RobotRef'}, description: The robots holding a node or an edge of the area. The closure's own `robots_inside` also counts the robots standing in the area.}
+        closure: {$ref: '#/components/schemas/AreaClosure', description: The area's closure while it is CLEARING or CLOSED; absent when the area is open or has no closure.}
+    AreaClosureRequest:
+      type: object
+      required: [closure_id, area_id, reason]
+      additionalProperties: false
+      properties:
+        closure_id: {$ref: '#/components/schemas/Id', description: The caller's own id of this closure; repeating it changes nothing.}
+        area_id: {$ref: '#/components/schemas/Id', description: The traffic area to close; an area of the fleet's map.}
+        reason: {type: string, minLength: 1, maxLength: 200, description: Why the area is closed, 1 to 200 characters, not blank.}
+    AreaClosure:
+      type: object
+      description: The closure of one traffic area (ADR 0008); one per area, the last one the area had.
+      required: [closure_id, area_id, status, reason, requested_at, stalled, robots_inside]
+      properties:
+        closure_id: {type: string}
+        area_id: {type: string}
+        status: {type: string, enum: [OPEN, CLEARING, CLOSED], description: 'CLEARING: closing, a robot may still be inside. CLOSED: nobody inside, no robot enters. OPEN: reopened.'}
+        reason: {type: string}
+        requested_at: {type: string, format: date-time}
+        cleared_at: {type: string, format: date-time, description: When the area became CLOSED; absent while it has not.}
+        stalled: {type: boolean, description: True while the area has been CLEARING longer than the clearance timeout, a robot still inside.}
+        robots_inside: {type: array, items: {$ref: '#/components/schemas/RobotRef'}, description: The robots holding an element of the area or standing in it, online or not; always empty for an OPEN closure and for an area the map no longer has.}
+    AreaClosureList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/AreaClosure'}, description: By area id; empty when there are none.}
+    WaitingForArea:
+      type: object
+      description: A robot waiting at the border of an area that is CLEARING or CLOSED; its leg stays and goes on when the area reopens.
+      required: [area_id, node_id, since, closure_id, closure_status]
+      properties:
+        area_id: {type: string}
+        node_id: {type: string, description: The node the robot needs next.}
+        since: {type: string, format: date-time}
+        closure_id: {type: string}
+        closure_status: {type: string, enum: [CLEARING, CLOSED]}
     LegRequest:
       type: object
       required: [container_id, from_handoff_point_id, to_handoff_point_id]
@@ -228,6 +367,7 @@ components:
         available: {type: boolean, description: Idle, on the map, nothing in flight and at or above the charge threshold.}
         node_id: {type: string, description: The map node the robot stands on.}
         mission_id: {type: string, description: The leg or internal mission the robot executes.}
+        waiting_for_area: {$ref: '#/components/schemas/WaitingForArea', description: Present while the robot waits for an area a closure closes.}
         error_types: {type: array, items: {type: string}}
         last_seen_at: {type: string, format: date-time}
         factsheet:
@@ -236,13 +376,14 @@ components:
           properties: {series_name: {type: string}, max_speed: {type: number}, max_load_mass: {type: number}}
     Fleet:
       type: object
-      required: [fleet_id, map_id, map_version, handoff_points, robots, capacity]
+      required: [fleet_id, map_id, map_version, handoff_points, robots, areas, capacity]
       properties:
         fleet_id: {type: string}
         map_id: {type: string}
         map_version: {type: string}
         handoff_points: {type: array, items: {type: string}}
         robots: {type: array, items: {$ref: '#/components/schemas/Robot'}, description: Without factsheets.}
+        areas: {type: array, items: {$ref: '#/components/schemas/Area'}, description: 'The map''s traffic areas, sorted by area id.'}
         capacity:
           type: object
           required: [robots_total, robots_online, robots_available, robots_charging, robots_held, legs_queued, legs_active]

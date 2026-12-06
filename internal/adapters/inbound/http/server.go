@@ -63,6 +63,8 @@ func NewRouter(s *Server, logger *slog.Logger) http.Handler {
 	r.Get("/container-tracks/{containerId}", s.handleGetTrack)
 	r.Get("/stations/{stationId}", s.handleGetStation)
 	r.Get("/subsystems", s.handleSubsystems)
+	r.Get("/area-restrictions/{restrictionId}", s.handleGetRestriction)
+	r.Get("/area-restrictions", s.handleListRestrictions)
 	r.Group(func(r chi.Router) {
 		r.Use(s.decideAfterCatchUp)
 		if s.Idempotency != nil {
@@ -71,6 +73,8 @@ func NewRouter(s *Server, logger *slog.Logger) http.Handler {
 		r.Post("/transport-requests", s.handleRequestTransport)
 		r.Post("/transport-requests/{transportRequestId}/cancellation", s.handleCancel)
 		r.Post("/container-tracks/{containerId}/clarification-resolution", s.handleResolve)
+		r.Post("/area-restrictions", s.handleRequestRestriction)
+		r.Post("/area-restrictions/{restrictionId}/lifting", s.handleLiftRestriction)
 	})
 	return r
 }

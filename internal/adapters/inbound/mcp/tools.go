@@ -29,7 +29,8 @@ type Reads interface {
 
 // Deps is everything the MCP surface needs, injected by the composition root.
 type Deps struct {
-	Reads Reads
+	Reads  Reads
+	Writes RestrictionWrites
 }
 
 type noInput struct{}
