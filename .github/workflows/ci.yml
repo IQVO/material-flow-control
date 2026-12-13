@@ -189,7 +189,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: IQVO/asrs-control
-          ref: a3e172d34131928fb5178380e6664d8a117c5ed2 # v0.1.1 (the released asrs-control)
+          ref: 28c907fe6144d7ee247b0112ef74aebbcb99aa70 # develop at asrs-control#53, the commit the refreshed contracts/ pins match
           path: .e2e/asrs-control
       - name: Check out amr-fleet-control (pinned commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
