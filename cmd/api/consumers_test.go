@@ -3,8 +3,6 @@ package main
 import (
 	"log/slog"
 	"testing"
-
-	kafkago "github.com/segmentio/kafka-go"
 )
 
 // carry (Task 19 brief / fleet rule): the consumer groups come from MFC_ASRS_CONSUMER_GROUP and
@@ -32,7 +30,7 @@ func TestTheConsumerGroupsComeFromTheEnvironment(t *testing.T) {
 		t.Fatalf("consumers = %d", len(cs))
 	}
 	for i, w := range want {
-		rc := cs[i].Reader.(*kafkago.Reader).Config()
+		rc := cs[i].ReaderConfig()
 		if cs[i].Name != w.name || rc.Topic != w.topic || rc.GroupID != w.group {
 			t.Fatalf("consumer %d = %s %s group %s, want %+v", i, cs[i].Name, rc.Topic, rc.GroupID, w)
 		}
