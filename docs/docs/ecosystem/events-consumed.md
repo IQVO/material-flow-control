@@ -14,7 +14,8 @@ Two fixed-group at-least-once consumers in `cmd/api` ([ADR 0004](/docs/adr/0004-
 | `warehouse.asrs-control.events` | `MFC_ASRS_CONSUMER_GROUP`, `material-flow-control.asrs-control-events` | `warehouse.asrs-control.events.dlq` |
 | `warehouse.amr-fleet-control.events` | `MFC_AMR_CONSUMER_GROUP`, `material-flow-control.amr-fleet-control-events` | `warehouse.amr-fleet-control.events.dlq` |
 
-`FetchMessage`, then `CommitMessages` only after the handler returned nil; `StartOffset` FirstOffset (a new group
+Each consumer waits for its topic to exist before it builds its reader and joins its group, and never creates it
+([ADR 0011](/docs/adr/0011-consumers-wait-for-their-topic-before-joining)). `FetchMessage`, then `CommitMessages` only after the handler returned nil; `StartOffset` FirstOffset (a new group
 learns every `ContainerStored` within the topic's retention); `CommitInterval` and `MaxWait` unset. The inbox claim
 (`processed_events`, keyed by the CloudEvents `id`) and every effect commit in ONE unit of work under the flow lock,
 so a redelivery is a no-op. A transient failure retries the same message (200 ms to 5 s, 5 attempts) and then
