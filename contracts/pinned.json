@@ -6,7 +6,7 @@
       "repo": "IQVO/asrs-control",
       "path": "apis/asyncapi.yaml",
       "ref": "develop",
-      "pinned_commit": "5ec6cb19dbc2dd80c148ce63865262d95efc475d"
+      "pinned_commit": "fa481b700e51fa9d97e0db7f0ea2cd91c3381be3"
     },
     {
       "local": "contracts/asrs-control.openapi.yaml",
