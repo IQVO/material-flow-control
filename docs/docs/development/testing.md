@@ -175,8 +175,20 @@ Measured per package (cold test cache, gremlins v0.6.0, workers 1, timeout coeff
 | `stationqueue` | 15 | 0 | 0 | 100.00% | 100.00% |
 | `transportorder` | 67 | 0 | 0 | 100.00% | 100.00% |
 | `capacity` | 16 | 0 | 0 | 100.00% | 100.00% |
+| `arearestriction` (from `MUTATION.md`) | 46 | 0 | 0 | 100.00% | 100.00% |
 
 The thresholds are 99 and 99. CI's `mutation-fast` job runs gremlins once per domain package on every push, under
 `ulimit -v 4000000`, so a mutant that loops without bound dies and counts as killed; the weekly `mutation` job runs
 the aggregate. Equivalent mutants were removed by behaviour-preserving rewrites (each its own `refactor` commit), so
-no mutant is excluded.
+no mutant is excluded. `MUTATION.md` holds the current per-package numbers.
+
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following
+the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests
+(`TestTransportOrderModelProp`, `TestContainerTrackModelProp`, `TestStationQueueModelProp`,
+`TestAreaRestrictionModelProp`, `TestServiceModelProp`) each run random command sequences against an independent
+model and check every return, error, event and invariant, with a `...Coverage` twin that fails when an action never
+ran; they are what `mutation-fast` measures (`make mutation` runs the same loop over the Makefile's
+`MUTATION_FAST_PKG`, `./internal/domain/*/`). `make prop` runs every property test at 1000 checks per property (only
+the packages that import rapid).
