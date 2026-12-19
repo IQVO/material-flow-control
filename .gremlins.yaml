@@ -34,6 +34,9 @@ unleash:
     #   transportorder    efficacy 100.00%  mutant coverage 100.00%   (67 / 0 / 0; make mutation, the fast blocking subset)
     #   capacity          efficacy 100.00%  mutant coverage 100.00%   (16 / 0 / 0)
     #   ./internal/domain (make mutation-full): efficacy 100.00%  mutant coverage 100.00%   (188 / 0 / 0)
-    # No mutant remains (no MUTATION.md); CI's mutation-fast job runs every domain package under ulimit -v 4000000.
+    # Re-measured 2026-12-19 (wave 2, model-based tests of every aggregate), same settings, before and after:
+    #   arearestriction 46 / 0 / 0, capacity 16, containertrack 16, layout 54, routing 6, stationqueue 15,
+    #   transportorder 69, transportrequest 29 (all 100.00% / 100.00%; see MUTATION.md).
+    # No mutant remains; CI's mutation-fast job runs every domain package under ulimit -v 4000000.
     efficacy: 99
     mutant-coverage: 99
