@@ -204,12 +204,14 @@ func (o *Order) LegFailedAs(ref string, at time.Time, kinds ...routing.LegKind) 
 }
 
 // RetryLeg adds the next attempt of a failed MOVE (decision D13), PENDING, right after the failed one.
+// A failed attempt is retried once: when a later attempt of its Seq exists (it is superseded) the call is
+// refused with ErrNotRetryable, so a repeated fact cannot add a second leg with the same ref.
 func (o *Order) RetryLeg(ref string, at time.Time) (Leg, error) {
 	for i, l := range o.s.Legs {
 		if l.Ref != ref {
 			continue
 		}
-		if o.Ended() || l.Status != LegFailed || l.Kind != routing.KindMove {
+		if o.Ended() || l.Status != LegFailed || l.Kind != routing.KindMove || o.superseded(i) {
 			return Leg{}, ErrNotRetryable
 		}
 		next := l
@@ -223,13 +225,16 @@ func (o *Order) RetryLeg(ref string, at time.Time) (Leg, error) {
 	return Leg{}, ErrUnknownLeg
 }
 
-// Replan appends the legs of a re-plan after a failed STORE (decision D13).
+// Replan appends the legs of a re-plan after a failed STORE (decision D13). A failed STORE is re-planned
+// once: when it was already re-planned (it is superseded) the call is refused with ErrNotRetryable, so a
+// repeated fact cannot append a second set of legs.
 func (o *Order) Replan(ref string, plan []routing.LegPlan, at time.Time) error {
-	l, ok := o.LegByRef(ref)
-	if !ok {
+	i := slices.IndexFunc(o.s.Legs, func(l Leg) bool { return l.Ref == ref })
+	if i < 0 {
 		return ErrUnknownLeg
 	}
-	if o.Ended() || l.Status != LegFailed || l.Kind != routing.KindStore || len(plan) == 0 {
+	l := o.s.Legs[i]
+	if o.Ended() || l.Status != LegFailed || l.Kind != routing.KindStore || len(plan) == 0 || o.superseded(i) {
 		return ErrNotRetryable
 	}
 	o.appendLegs(plan, at)
