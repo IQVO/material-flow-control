@@ -120,3 +120,5 @@ rule on the wrong port kind, CancelForArea ignoring ASSIGNED, RestartClock touch
 TransportFailed without the subsystem reason, a leg starting where the previous one started, the D7 conflict check skipped,
 a rejection published twice, a repeated cancellation queuing a second CANCEL_LEG, a floor container accepted while inside the
 AS/RS, the area fleet check, AreaByBinding ignoring the fleet, an area naming one place twice refused.
+
+- cloudevents.Decode tolerates member order and numbers beyond float64 inside `data` (harness-template decision 0003): the SDK failed the envelope, dropped the members after `data` or cut `data` short, so a valid event was rejected as not-a-CloudEvent. `cloudevents_order_test.go` pins it.
