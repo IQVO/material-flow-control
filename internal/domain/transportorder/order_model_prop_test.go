@@ -332,15 +332,12 @@ func (h *orderHarness) doAdmitted(t *rapid.T) {
 
 func (h *orderHarness) doRetry(t *rapid.T, ref string) {
 	i := h.idx(ref)
-	if i >= 0 && slices.ContainsFunc(h.legs[i+1:], func(l to.Leg) bool { return l.Seq == h.legs[i].Seq }) {
-		return // only the latest attempt is retried (the use case retries right after the failure; see PBT.md, observation 1)
-	}
 	at := h.at()
 	leg, err := h.o.RetryLeg(ref, at)
 	switch {
 	case i < 0:
 		expectErr(t, "RetryLeg", err, to.ErrUnknownLeg)
-	case h.ended() || h.legs[i].Status != to.LegFailed || h.legs[i].Kind != routing.KindMove:
+	case h.ended() || h.legs[i].Status != to.LegFailed || h.legs[i].Kind != routing.KindMove || h.superseded(i):
 		expectErr(t, "RetryLeg", err, to.ErrNotRetryable)
 	default:
 		expectErr(t, "RetryLeg", err, nil)
@@ -360,17 +357,24 @@ func (h *orderHarness) doRetry(t *rapid.T, ref string) {
 	}
 }
 
+// superseded: a failed attempt that was already retried (a later attempt of its Seq exists) or a failed
+// STORE that was already re-planned (legs follow it once a re-plan happened) is not retried or re-planned
+// again (PBT.md, observation 1, fixed).
+func (h *orderHarness) superseded(i int) bool {
+	l := h.legs[i]
+	return slices.ContainsFunc(h.legs[i+1:], func(later to.Leg) bool {
+		return later.Seq == l.Seq || l.Kind == routing.KindStore && h.replans > 0
+	})
+}
+
 func (h *orderHarness) doReplan(t *rapid.T, ref string, plan []routing.LegPlan) {
 	i := h.idx(ref)
-	if i >= 0 && h.replanned[ref] {
-		return // one re-plan per failed STORE (the use case re-plans right after the failure; see PBT.md, observation 1)
-	}
 	at := h.at()
 	err := h.o.Replan(ref, plan, at)
 	switch {
 	case i < 0:
 		expectErr(t, "Replan", err, to.ErrUnknownLeg)
-	case h.ended() || h.legs[i].Status != to.LegFailed || h.legs[i].Kind != routing.KindStore || len(plan) == 0:
+	case h.ended() || h.legs[i].Status != to.LegFailed || h.legs[i].Kind != routing.KindStore || len(plan) == 0 || h.superseded(i):
 		expectErr(t, "Replan", err, to.ErrNotRetryable)
 	default:
 		expectErr(t, "Replan", err, nil)
