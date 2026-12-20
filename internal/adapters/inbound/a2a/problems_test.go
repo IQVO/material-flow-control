@@ -38,11 +38,11 @@ func TestEveryTypedReadErrorMapsToItsExactProblem(t *testing.T) {
 	}
 }
 
-// ruling P4-R22: the transport_status skill names the problem an id whose order was purged answers.
-func TestTheTransportStatusSkillNamesTheExpiredProblem(t *testing.T) {
+// ruling P4-R22: the track_movement skill names the problem an id whose order was purged answers.
+func TestTheTrackMovementSkillNamesTheExpiredProblem(t *testing.T) {
 	for _, s := range Card(Config{AgentURL: "http://a2a", Version: "v1"}).Skills {
-		if s.ID == skillTransportStatus && !strings.Contains(s.Description, "transport-request-expired") {
-			t.Fatalf("transport_status description %q does not name transport-request-expired", s.Description)
+		if s.ID == skillTrackMovement && !strings.Contains(s.Description, "transport-request-expired") {
+			t.Fatalf("track_movement description %q does not name transport-request-expired", s.Description)
 		}
 	}
 }

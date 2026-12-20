@@ -24,11 +24,11 @@ MCP and A2A adapters share.
 | `DispatchDue` | the dispatcher loop | send due subsystem commands outside any transaction, apply each answer in a new unit of work; holds a leg whose place is in a restricted automation area (no call, the command is deferred by `AREA_COMMAND_RETRY_SECONDS`) |
 | `Tick` | the tick loop | fail legs with no progress for `LEG_TIMEOUT_SECONDS`; a leg with an end in a restricted automation area is never timed out for it |
 | `TickRestrictions` | the restriction tick loop | the restriction tick: sends the due close and reopen calls outside any unit of work, records the answer, stalls a restriction the producer refused for good or left without an accepted close past `AREA_CLOSE_DEADLINE_SECONDS`; a lift nobody confirmed for that long stalls as `LIFT_UNCONFIRMED`; a reopening the producer holds no closure for ends the restriction and restarts the leg clocks of the orders that waited in its area |
-| `Transport`, `OrderDetail` | `GET /transport-requests/{transportRequestId}`, MCP `get_transport`, A2A `transport_status` | the request's view (and the legs, for the agents) |
-| `Track` | `GET /container-tracks/{containerId}`, MCP `get_container_track`, A2A `container_position` | the track and its last 20 moves |
-| `Station` | `GET /stations/{stationId}`, MCP `get_station`, A2A `station_queue` | the queue |
-| `Subsystems` | `GET /subsystems`, MCP `list_subsystems`, A2A `subsystem_capacity` | every capacity snapshot |
-| `EquipmentUnits` | MCP `list_equipment_units`, A2A `equipment_units` | the AS/RS units' last states (`asrs-not-found` for an AS/RS the layout does not name) |
+| `Transport`, `OrderDetail` | `GET /transport-requests/{transportRequestId}`, MCP `get_transport`, A2A `track_movement` view `transport` | the request's view (and the legs, for the agents) |
+| `Track` | `GET /container-tracks/{containerId}`, MCP `get_container_track`, A2A `track_movement` view `container` | the track and its last 20 moves |
+| `Station` | `GET /stations/{stationId}`, MCP `get_station`, A2A `capacity_and_queues` view `station_queue` | the queue |
+| `Subsystems` | `GET /subsystems`, MCP `list_subsystems`, A2A `capacity_and_queues` view `subsystem_capacity` | every capacity snapshot |
+| `EquipmentUnits` | MCP `list_equipment_units`, A2A `capacity_and_queues` view `asrs_units` | the AS/RS units' last states (`asrs-not-found` for an AS/RS the layout does not name) |
 
 Every write runs in one unit of work that takes the flow lock first; a consumer's inbox claim commits in the same unit
 of work as the fact's effects.

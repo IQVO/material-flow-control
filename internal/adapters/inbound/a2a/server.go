@@ -6,8 +6,9 @@
 // A2A is the DELEGATION channel between agents: a client sends a goal-shaped skill request and this agent
 // answers from its own state through its own read queries. It is not a data-sync channel: facts still
 // travel only as CloudEvents on Kafka through the outbox. The agent is READ-ONLY like the MCP server: its
-// five skills read a transport's status, a container's position, a station queue, the subsystem capacity
-// and the AS/RS unit states. Requesting, cancelling and resolving a clarification stay on REST. No
+// two skills read, through a required `view` argument (ADR 0012), a transport's status or a container's
+// position (track_movement) and a station queue, the subsystem capacity or the AS/RS unit states
+// (capacity_and_queues). Requesting, cancelling and resolving a clarification stay on REST. No
 // outbound A2A client lives here, and no auth of any kind (fleet decision 2026-09-11). Equipment ids
 // (robot keys, storage job and leg ids) appear here and in the MCP view only, never on relationship 1.
 package a2a
@@ -51,11 +52,11 @@ type Deps struct {
 }
 
 // cardDescription is what an agent client is told about this agent.
-const cardDescription = "material-flow-control (read-only): transport status, container position, station queues, subsystem " +
-	"capacity and AS/RS unit states of the WCS material flow controller. Authority L1: it reads, it never moves a container."
+const cardDescription = "material-flow-control (read-only): track a movement (transport status, container position) and read capacity and " +
+	"queues (station queues, subsystem capacity, AS/RS unit states) of the WCS material flow controller. Authority L1: it reads, it never moves a container."
 
-// Card is the Agent Card: five curated, goal-shaped READ skills, each tagged authority:L1 (Agentic Standard
-// v2) like the MCP tools they mirror. No security schemes on purpose: unauthenticated by the same fleet
+// Card is the Agent Card: two curated, goal-shaped READ skills (ADR 0012), each tagged authority:L1 (Agentic
+// Standard v2) and each reading what MCP tools already read. No security schemes on purpose: unauthenticated by the same fleet
 // decision as REST and MCP.
 func Card(cfg Config) *a2a.AgentCard {
 	return &a2a.AgentCard{
@@ -69,56 +70,45 @@ func Card(cfg Config) *a2a.AgentCard {
 		Capabilities:        a2a.AgentCapabilities{Streaming: false},
 		Skills: []a2a.AgentSkill{
 			{
-				ID:   skillTransportStatus,
-				Name: "Transport status",
-				Description: "Answer one transport request: status (IN_PROGRESS, CANCEL_REQUESTED, COMPLETED, FAILED, REJECTED), " +
-					"reason, the container's last confirmed location and every leg with its subsystem, kind (RETRIEVE, MOVE, " +
-					"STORE), status, the subsystem's job or leg id and the robot. Arguments: transportRequestId (required). " +
-					"Answers a transport-request-not-found problem for an unknown id and a transport-request-expired " +
-					"problem for an id whose ended order the retention purged. Persists nothing.",
-				Tags:       []string{"transport", "read", "authority:L1"},
+				ID:   skillTrackMovement,
+				Name: "Track a movement",
+				Description: "Answer where a movement is. Arguments: view (required, one of transport, container). View transport " +
+					"(transportRequestId required) answers one transport request: status (IN_PROGRESS, CANCEL_REQUESTED, COMPLETED, " +
+					"FAILED, REJECTED), reason, the container's last confirmed location and every leg with its subsystem, kind " +
+					"(RETRIEVE, MOVE, STORE), status, the subsystem's job or leg id and the robot; it answers a " +
+					"transport-request-not-found problem for an unknown id and a transport-request-expired problem for an id whose " +
+					"ended order the retention purged. View container (containerId required) answers where a container physically " +
+					"is (IN_ASRS, AT_PORT, ON_ROBOT with the robot, AT_STATION, AT_HANDOFF, AT_CLARIFICATION, UNKNOWN), its active " +
+					"transport and its clarification reason; it answers a container-track-not-found problem for an unknown " +
+					"container. Another view's id argument, an unknown argument or an unknown view is an invalid-argument problem. " +
+					"Persists nothing.",
+				Tags:       []string{"transport", "container", "read", "authority:L1"},
 				InputModes: []string{contentTypeJSON},
-				Examples:   []string{`{"skill":"transport_status","arguments":{"transportRequestId":"task-1.1"}}`},
+				Examples: []string{
+					`{"skill":"track_movement","arguments":{"view":"transport","transportRequestId":"task-1.1"}}`,
+					`{"skill":"track_movement","arguments":{"view":"container","containerId":"TOTE-1"}}`,
+				},
 			},
 			{
-				ID:   skillContainerPosition,
-				Name: "Container position",
-				Description: "Answer where a container physically is (IN_ASRS, AT_PORT, ON_ROBOT with the robot, AT_STATION, " +
-					"AT_HANDOFF, AT_CLARIFICATION, UNKNOWN), its active transport and its clarification reason. Arguments: " +
-					"containerId (required). Answers a container-track-not-found problem for an unknown container. Persists nothing.",
-				Tags:       []string{"container", "read", "authority:L1"},
+				ID:   skillCapacityAndQueues,
+				Name: "Capacity and queues",
+				Description: "Answer how loaded the material flow is. Arguments: view (required, one of station_queue, " +
+					"subsystem_capacity, asrs_units). View station_queue (stationId required) answers a goods-to-person station " +
+					"queue: buffer limit, the containers occupying it in position order and the containers waiting upstream in " +
+					"admission order (priority, then due time); it answers a station-not-found problem for an unknown station. View " +
+					"subsystem_capacity (no other argument) answers the capacity of the AMR fleet, the AS/RS and every station as " +
+					"SubsystemCapacityChanged publishes it (status, units total and available, open work, capacity per hour, queue " +
+					"depth). View asrs_units (asrsId required) answers the last reported state of every shuttle-and-lift unit of one " +
+					"AS/RS (IDLE, EXECUTE, HELD), as asrs-control's EquipmentStateChanged reported it; it answers an asrs-not-found " +
+					"problem for an AS/RS the layout does not name. Another view's id argument, an unknown argument or an unknown " +
+					"view is an invalid-argument problem. Persists nothing.",
+				Tags:       []string{"capacity", "station", "asrs", "read", "authority:L1"},
 				InputModes: []string{contentTypeJSON},
-				Examples:   []string{`{"skill":"container_position","arguments":{"containerId":"TOTE-1"}}`},
-			},
-			{
-				ID:   skillStationQueue,
-				Name: "Station queue",
-				Description: "Answer a goods-to-person station queue: buffer limit, the containers occupying it in position " +
-					"order and the containers waiting upstream in admission order (priority, then due time). Arguments: " +
-					"stationId (required). Answers a station-not-found problem for an unknown station. Persists nothing.",
-				Tags:       []string{"station", "read", "authority:L1"},
-				InputModes: []string{contentTypeJSON},
-				Examples:   []string{`{"skill":"station_queue","arguments":{"stationId":"ST1"}}`},
-			},
-			{
-				ID:   skillSubsystemCapacity,
-				Name: "Subsystem capacity",
-				Description: "Answer the capacity of the AMR fleet, the AS/RS and every station as SubsystemCapacityChanged " +
-					"publishes it (status, units total and available, open work, capacity per hour, queue depth). No " +
-					"arguments. Persists nothing.",
-				Tags:       []string{"capacity", "read", "authority:L1"},
-				InputModes: []string{contentTypeJSON},
-				Examples:   []string{`{"skill":"subsystem_capacity","arguments":{}}`},
-			},
-			{
-				ID:   skillEquipmentUnits,
-				Name: "AS/RS unit states",
-				Description: "Answer the last reported state of every shuttle-and-lift unit of one AS/RS (IDLE, EXECUTE, HELD), " +
-					"as asrs-control's EquipmentStateChanged reported it. Arguments: asrsId (required). Answers an asrs-not-found " +
-					"problem for an AS/RS the layout does not name. Persists nothing.",
-				Tags:       []string{"asrs", "equipment", "read", "authority:L1"},
-				InputModes: []string{contentTypeJSON},
-				Examples:   []string{`{"skill":"equipment_units","arguments":{"asrsId":"ASRS1"}}`},
+				Examples: []string{
+					`{"skill":"capacity_and_queues","arguments":{"view":"station_queue","stationId":"ST1"}}`,
+					`{"skill":"capacity_and_queues","arguments":{"view":"subsystem_capacity"}}`,
+					`{"skill":"capacity_and_queues","arguments":{"view":"asrs_units","asrsId":"ASRS1"}}`,
+				},
 			},
 		},
 	}

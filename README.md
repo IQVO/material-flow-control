@@ -31,7 +31,7 @@ Hexagonal Go service with three binaries:
 | --- | --- | --- |
 | `cmd/api` | `:8080` | the relationship-1 REST interface, the two subsystem fact consumers, the subsystem command dispatcher, the leg-timeout tick, the outbox relay |
 | `cmd/mcp` | `:8090` | MCP server (Streamable HTTP, stateless): five read tools `get_transport`, `get_container_track`, `get_station`, `list_subsystems`, `list_equipment_units` (authority L1) and two L3 tools `request_area_restriction`, `lift_area_restriction` (they write only on `dryRun: false`; [ADR 0010](docs/adr/0010-the-l3-restriction-tools.md)) |
-| `cmd/a2a` | `:8093` | read-only A2A agent (JSON-RPC 2.0): `transport_status`, `container_position`, `station_queue`, `subsystem_capacity`, `equipment_units` (authority L1) |
+| `cmd/a2a` | `:8093` | read-only A2A agent (JSON-RPC 2.0): `track_movement`, `capacity_and_queues` (authority L1; a required `view` argument selects the read) |
 
 Five aggregates (`TransportRequest`, `TransportOrder`, `ContainerTrack`, `StationQueue`, `AreaRestriction`) and the pure `layout`,
 `routing` and `capacity` packages are driven by one application `Service`. Every write runs in one Postgres unit of
