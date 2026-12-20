@@ -2,7 +2,7 @@
 id: agents
 title: "The agent surfaces"
 sidebar_label: "Agents (MCP and A2A)"
-description: "The MCP server and A2A agent: five L1 tools and five L1 skills, plus two authority L3 restriction tools on the MCP server, the resource and the prompt, the endpoints and the Kong paths."
+description: "The MCP server and A2A agent: five L1 tools and two L1 skills, plus two authority L3 restriction tools on the MCP server, the resource and the prompt, the endpoints and the Kong paths."
 ---
 
 # The agent surfaces
@@ -85,13 +85,21 @@ scheme, version `SERVICE_VERSION`, interface URL `A2A_AGENT_URL`); `GET /healthz
 `{"skill": "<id>", "arguments": {...}}`; the answer is one envelope with exactly one of `data` or `problem`, plus a
 one-line text summary, and carries the caller's `contextId` only (no task id).
 
-| Skill | Arguments | Mirrors |
-| --- | --- | --- |
-| `transport_status` | `transportRequestId` | `get_transport` |
-| `container_position` | `containerId` | `get_container_track` |
-| `station_queue` | `stationId` | `get_station` |
-| `subsystem_capacity` | none | `list_subsystems` |
-| `equipment_units` | `asrsId` | `list_equipment_units` |
+Two skills, each one goal, each selecting its read with a required `view` argument from a closed enum
+([ADR 0012](/docs/adr/0012-two-goal-shaped-a2a-skills)):
+
+| Skill | `view` | Further argument | Mirrors |
+| --- | --- | --- | --- |
+| `track_movement` | `transport` | `transportRequestId` | `get_transport` |
+| `track_movement` | `container` | `containerId` | `get_container_track` |
+| `capacity_and_queues` | `station_queue` | `stationId` | `get_station` |
+| `capacity_and_queues` | `subsystem_capacity` | none | `list_subsystems` |
+| `capacity_and_queues` | `asrs_units` | `asrsId` | `list_equipment_units` |
+
+Arguments are strict: an unknown key, a `view` outside the skill's enum, the id of another view and a missing or blank
+id are all `invalid-argument` problems. The five single-purpose skill ids of earlier versions
+(`transport_status`, `container_position`, `station_queue`, `subsystem_capacity`, `equipment_units`) are answered as
+`unknown-skill`.
 
 A `problem` is RFC 9457-shaped (`type`, `title`, `status`, `code`, `detail`) and uses the REST adapter's type URI and
 code wherever the outcome is shared. Four codes exist only on the agent surfaces: `asrs-not-found` (MCP and A2A),

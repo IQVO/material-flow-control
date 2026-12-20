@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
@@ -22,13 +21,10 @@ import (
 // tracerName is the instrumentation scope of the skill spans ("a2a.skill <id>", "a2a.skill unknown").
 const tracerName = "github.com/IQVO/material-flow-control/internal/adapters/inbound/a2a"
 
-// The skill ids on the Agent Card.
+// The skill ids on the Agent Card (ADR 0012: two goal-shaped skills; the view argument selects the read).
 const (
-	skillTransportStatus   = "transport_status"
-	skillContainerPosition = "container_position"
-	skillStationQueue      = "station_queue"
-	skillSubsystemCapacity = "subsystem_capacity"
-	skillEquipmentUnits    = "equipment_units"
+	skillTrackMovement     = "track_movement"
+	skillCapacityAndQueues = "capacity_and_queues"
 )
 
 // authorityL1 is the authority every skill declares (its card tag is authority:L1): a pure read.
@@ -42,24 +38,6 @@ const contentTypeJSON = "application/json"
 type skillRequest struct {
 	Skill     string          `json:"skill"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
-}
-
-type transportArgs struct {
-	TransportRequestID string `json:"transportRequestId"`
-}
-
-type containerArgs struct {
-	ContainerID string `json:"containerId"`
-}
-
-type stationArgs struct {
-	StationID string `json:"stationId"`
-}
-
-type noArgs struct{}
-
-type asrsArgs struct {
-	AsrsID string `json:"asrsId"`
 }
 
 // answer maps one message to a skill and returns the reply (the whole executor body).
@@ -96,7 +74,7 @@ const skillUnknown = "unknown"
 // spanSkill is id when the card offers it, else skillUnknown.
 func spanSkill(id string) string {
 	switch id {
-	case skillTransportStatus, skillContainerPosition, skillStationQueue, skillSubsystemCapacity, skillEquipmentUnits:
+	case skillTrackMovement, skillCapacityAndQueues:
 		return id
 	default:
 		return skillUnknown
@@ -105,39 +83,16 @@ func spanSkill(id string) string {
 
 func run(ctx context.Context, deps Deps, req skillRequest) (skillDTO, *problem) {
 	switch req.Skill {
-	case skillTransportStatus:
-		return deps.transportStatus(ctx, req.Arguments)
-	case skillContainerPosition:
-		return deps.containerPosition(ctx, req.Arguments)
-	case skillStationQueue:
-		return deps.stationQueue(ctx, req.Arguments)
-	case skillSubsystemCapacity:
-		return deps.subsystemCapacity(ctx, req.Arguments)
-	case skillEquipmentUnits:
-		return deps.equipmentUnits(ctx, req.Arguments)
+	case skillTrackMovement:
+		return deps.trackMovement(ctx, req.Arguments)
+	case skillCapacityAndQueues:
+		return deps.capacityAndQueues(ctx, req.Arguments)
 	default:
 		return skillDTO{}, problemUnknownSkill(req.Skill)
 	}
 }
 
-// required decodes raw strictly into dst and returns the trimmed value of its one required argument.
-func required(raw json.RawMessage, dst any, name string, value func() string) (string, *problem) {
-	if err := decodeStrict(raw, dst); err != nil {
-		return "", problemInvalidArgument(fmt.Sprintf("arguments: %v", err))
-	}
-	v := strings.TrimSpace(value())
-	if v == "" {
-		return "", problemInvalidArgument(name + " is required")
-	}
-	return v, nil
-}
-
-func (d Deps) transportStatus(ctx context.Context, raw json.RawMessage) (skillDTO, *problem) {
-	var args transportArgs
-	id, p := required(raw, &args, "transportRequestId", func() string { return args.TransportRequestID })
-	if p != nil {
-		return skillDTO{}, p
-	}
+func (d Deps) transportStatus(ctx context.Context, id string) (skillDTO, *problem) {
 	v, err := d.Reads.Transport(ctx, id)
 	if err != nil {
 		return skillDTO{}, problemFromUseCase(ctx, err)
@@ -152,12 +107,7 @@ func (d Deps) transportStatus(ctx context.Context, raw json.RawMessage) (skillDT
 	return skillDTO{value: dto, summary: summarizeTransport(dto, o)}, nil
 }
 
-func (d Deps) containerPosition(ctx context.Context, raw json.RawMessage) (skillDTO, *problem) {
-	var args containerArgs
-	id, p := required(raw, &args, "containerId", func() string { return args.ContainerID })
-	if p != nil {
-		return skillDTO{}, p
-	}
+func (d Deps) containerPosition(ctx context.Context, id string) (skillDTO, *problem) {
 	v, err := d.Reads.Track(ctx, id)
 	if err != nil {
 		return skillDTO{}, problemFromUseCase(ctx, err)
@@ -166,12 +116,7 @@ func (d Deps) containerPosition(ctx context.Context, raw json.RawMessage) (skill
 	return skillDTO{value: dto, summary: summarizeTrack(dto)}, nil
 }
 
-func (d Deps) stationQueue(ctx context.Context, raw json.RawMessage) (skillDTO, *problem) {
-	var args stationArgs
-	id, p := required(raw, &args, "stationId", func() string { return args.StationID })
-	if p != nil {
-		return skillDTO{}, p
-	}
+func (d Deps) stationQueue(ctx context.Context, id string) (skillDTO, *problem) {
 	s, err := d.Reads.Station(ctx, id)
 	if err != nil {
 		return skillDTO{}, problemFromUseCase(ctx, err)
@@ -180,10 +125,7 @@ func (d Deps) stationQueue(ctx context.Context, raw json.RawMessage) (skillDTO, 
 	return skillDTO{value: dto, summary: summarizeStation(dto)}, nil
 }
 
-func (d Deps) subsystemCapacity(ctx context.Context, raw json.RawMessage) (skillDTO, *problem) {
-	if err := decodeStrict(raw, &noArgs{}); err != nil {
-		return skillDTO{}, problemInvalidArgument(fmt.Sprintf("arguments: %v", err))
-	}
+func (d Deps) subsystemCapacity(ctx context.Context, _ string) (skillDTO, *problem) {
 	snaps, err := d.Reads.Subsystems(ctx)
 	if err != nil {
 		return skillDTO{}, problemFromUseCase(ctx, err)
@@ -192,12 +134,7 @@ func (d Deps) subsystemCapacity(ctx context.Context, raw json.RawMessage) (skill
 	return skillDTO{value: dto, summary: summarizeSubsystems(dto)}, nil
 }
 
-func (d Deps) equipmentUnits(ctx context.Context, raw json.RawMessage) (skillDTO, *problem) {
-	var args asrsArgs
-	id, p := required(raw, &args, "asrsId", func() string { return args.AsrsID })
-	if p != nil {
-		return skillDTO{}, p
-	}
+func (d Deps) equipmentUnits(ctx context.Context, id string) (skillDTO, *problem) {
 	us, err := d.Reads.EquipmentUnits(ctx, id)
 	if err != nil {
 		return skillDTO{}, problemFromUseCase(ctx, err)

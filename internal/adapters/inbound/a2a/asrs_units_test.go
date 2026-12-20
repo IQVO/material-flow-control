@@ -15,9 +15,9 @@ func (unknownAsrsReads) EquipmentUnits(context.Context, string) ([]facts.Equipme
 	return nil, usecases.ErrAsrsNotFound
 }
 
-// carry (Task 20 review): equipment_units answers the asrs-not-found problem (REST/MCP vocabulary), no data.
+// carry (Task 20 review): capacity_and_queues/asrs_units answers the asrs-not-found problem (REST/MCP vocabulary), no data.
 func TestAnUnknownAsrsIsAnAsrsNotFoundProblem(t *testing.T) {
-	env, text := send(t, agent(t, unknownAsrsReads{}), skill("equipment_units", map[string]any{"asrsId": "ASRS9"}))
+	env, text := send(t, agent(t, unknownAsrsReads{}), skill("capacity_and_queues", map[string]any{"view": "asrs_units", "asrsId": "ASRS9"}))
 	p, _ := env["problem"].(map[string]any)
 	if problemCode(env) != "asrs-not-found" || env["data"] != nil || p["status"] != float64(404) ||
 		p["type"] != "https://errors.material-flow-control.warehouse-systems.dev/asrs-not-found" || text != "AS/RS not found (404): AS/RS not found" {

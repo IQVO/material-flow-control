@@ -60,7 +60,7 @@ reads, so nothing is stored and no replay class applies (the REST routes of the 
 
 | Code | Status | Surface | Raised by |
 | --- | --- | --- | --- |
-| `asrs-not-found` | 404 | MCP `list_equipment_units`, A2A `equipment_units` | an `asrsId` the layout does not name (asrs-control's slug for the same outcome) |
+| `asrs-not-found` | 404 | MCP `list_equipment_units`, A2A `capacity_and_queues` view `asrs_units` | an `asrsId` the layout does not name (asrs-control's slug for the same outcome) |
 | `unknown-skill` | 400 | A2A | a `skill` id the Agent Card does not offer (its span is `a2a.skill unknown`) |
 | `malformed-skill-request` | 400 | A2A | a message with no parts, a first part that is not a skill request, invalid JSON, a trailing value or an inexact key, or no `skill` field |
 | `invalid-argument` | 400 | A2A, MCP | `arguments` that do not decode strictly (an unknown or inexact key, trailing data), or a required argument (`transportRequestId`, `containerId`, `stationId`, `asrsId`, `area`, `restrictionId`, `requestedBy`) that is missing or blank; on both surfaces an id blank after trimming (ids are trimmed before they are read); on the two restriction tools also a request that fails validation (`ErrInvalidRestriction`: an id over 100 characters, a reason over 200, a bad requester) and an execution without `restrictionId` |

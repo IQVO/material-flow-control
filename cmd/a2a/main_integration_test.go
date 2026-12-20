@@ -122,25 +122,25 @@ func TestA2AServesPostgresBackedReadsAndWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := askSkill(t, client, "transport_status", map[string]any{"transportRequestId": "rq-1"})
+	got := askSkill(t, client, "track_movement", map[string]any{"view": "transport", "transportRequestId": "rq-1"})
 	legs, _ := got["legs"].([]any)
 	if got["status"] != "IN_PROGRESS" || got["container_id"] != "TOTE-1" || len(legs) != 2 ||
 		legs[0].(map[string]any)["kind"] != "RETRIEVE" || legs[1].(map[string]any)["kind"] != "MOVE" {
-		t.Fatalf("transport_status = %v", got)
+		t.Fatalf("track_movement/transport = %v", got)
 	}
-	got = askSkill(t, client, "container_position", map[string]any{"containerId": "TOTE-1"})
+	got = askSkill(t, client, "track_movement", map[string]any{"view": "container", "containerId": "TOTE-1"})
 	if pos, _ := got["position"].(map[string]any); pos["kind"] != "IN_ASRS" || got["active_transport_request_id"] != "rq-1" {
-		t.Fatalf("container_position = %v", got)
+		t.Fatalf("track_movement/container = %v", got)
 	}
-	got = askSkill(t, client, "station_queue", map[string]any{"stationId": "ST1"})
+	got = askSkill(t, client, "capacity_and_queues", map[string]any{"view": "station_queue", "stationId": "ST1"})
 	if got["station_id"] != "ST1" || got["buffer_limit"] != float64(2) {
-		t.Fatalf("station_queue = %v", got)
+		t.Fatalf("capacity_and_queues/station_queue = %v", got)
 	}
-	if got = askSkill(t, client, "subsystem_capacity", nil); got["subsystems"] == nil {
-		t.Fatalf("subsystem_capacity = %v", got)
+	if got = askSkill(t, client, "capacity_and_queues", map[string]any{"view": "subsystem_capacity"}); got["subsystems"] == nil {
+		t.Fatalf("capacity_and_queues/subsystem_capacity = %v", got)
 	}
-	if got = askSkill(t, client, "equipment_units", map[string]any{"asrsId": "ASRS1"}); got["asrs_id"] != "ASRS1" {
-		t.Fatalf("equipment_units = %v", got)
+	if got = askSkill(t, client, "capacity_and_queues", map[string]any{"view": "asrs_units", "asrsId": "ASRS1"}); got["asrs_id"] != "ASRS1" {
+		t.Fatalf("capacity_and_queues/asrs_units = %v", got)
 	}
 	assertNoWrites(t, before, rowCounts(t, url))
 	assertSameFingerprints(t, "A2A agent", sums, tableFingerprints(t, url))

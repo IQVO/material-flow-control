@@ -11,11 +11,11 @@ import (
 // or empty (documented: an absent document decodes as the empty object). An accepted document carries
 // no key but the destination's exact json names.
 func FuzzDecodeStrictAcceptsOnlyOneJSONValue(f *testing.F) {
-	for _, s := range []string{``, `{}`, `{"a":1}`, `{} {}`, `{}}`, `{}]`, `[1]`, `null`, `{"a":`, " \f", `{"transportRequestId":"x"}`, `{"TransportRequestID":"x"}`, `{"transportrequestid":"x"}`} {
+	for _, s := range []string{``, `{}`, `{"a":1}`, `{} {}`, `{}}`, `{}]`, `[1]`, `null`, `{"a":`, " \f", `{"transportRequestId":"x"}`, `{"TransportRequestID":"x"}`, `{"transportrequestid":"x"}`, `{"view":"container","containerId":"x"}`, `{"View":"container"}`} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		var dst transportArgs // a struct, as every caller passes: exactKeys reflects over the destination's fields
+		var dst trackArgs // a struct, as every caller passes: exactKeys reflects over the destination's fields
 		if err := decodeStrict(raw, &dst); err != nil {
 			return
 		}
@@ -30,7 +30,7 @@ func FuzzDecodeStrictAcceptsOnlyOneJSONValue(f *testing.F) {
 			return
 		}
 		for k := range keys {
-			if k != "transportRequestId" {
+			if k != "view" && k != "transportRequestId" && k != "containerId" {
 				t.Fatalf("decodeStrict accepted the key %q, which is not a json name of the destination: %q", k, raw)
 			}
 		}
