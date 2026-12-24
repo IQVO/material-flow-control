@@ -58,7 +58,8 @@ alerting on:
 | `a subsystem refused a leg for good: the layout and the subsystem disagree` | ERROR | a FINAL refusal of a leg request; the transport failed `SUBSYSTEM_FAULT` |
 | `asrs-control refused a pickup confirmation` | ERROR | a `CONFIRM_PICKUP` was refused (`code` field) |
 | `a pickup confirmation expired: the AS/RS port may stay blocked` | ERROR | a `CONFIRM_PICKUP` reached its deadline |
-| `dispatch failed`, `tick failed` | WARN | a dispatcher or tick pass failed; the next pass retries |
+| `dispatch failed`, `tick failed`, `restriction tick failed` | WARN | a dispatcher, leg tick or restriction tick pass failed; the next pass retries (a restriction tick the shutdown cut short is not logged) |
+| `area restriction stalled` | WARN | a restriction stalled (`area`, `cause`); see [A stalled area restriction](/docs/operations/runbook#a-stalled-area-restriction) |
 | `consumer stopped` | ERROR | a consumer's run returned with an error |
 | `idempotency: re-read before an unstored refusal failed` | WARN | the key re-read before an unstored refusal failed ([Replay classes](/docs/development/replay-classes)); the request's own refusal went out |
 | `purge failed` | WARN | the hourly purge of one table failed (`table` field); the next pass retries |

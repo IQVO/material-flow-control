@@ -104,3 +104,48 @@ func TestALegAcceptedAfterTheOrderEndedKeepsItsSubsystemID(t *testing.T) {
 		t.Fatalf("leg = %+v", l)
 	}
 }
+
+// PBT.md observation 1: the same failed attempt is retried once; a repeated fact must not add a second leg
+// with the same ref (duplicate subsystem reference and idempotency-key base).
+func TestAFailedMoveIsNotRetriedTwiceForTheSameAttempt(t *testing.T) {
+	o := accept(t, tr.PurposePutaway, decant, asrs, putawayPlan())
+	first, _ := o.Next(t0)
+	must(t, o.LegFailed(first.Ref, t0.Add(time.Minute)))
+	if _, err := o.RetryLeg(first.Ref, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	legs, retries := len(o.Legs()), o.Retries()
+	if _, err := o.RetryLeg(first.Ref, t0.Add(2*time.Minute)); !errors.Is(err, to.ErrNotRetryable) {
+		t.Fatalf("a second RetryLeg of the same failed attempt = %v, want ErrNotRetryable", err)
+	}
+	if len(o.Legs()) != legs || o.Retries() != retries {
+		t.Fatalf("a refused retry changed the order: %d legs, %d retries", len(o.Legs()), o.Retries())
+	}
+	// the new attempt can fail and be retried in its turn
+	second, _ := o.LegByRef("to-1.1.2")
+	must(t, o.LegFailed(second.Ref, t0.Add(3*time.Minute)))
+	if next, err := o.RetryLeg(second.Ref, t0.Add(3*time.Minute)); err != nil || next.Ref != "to-1.1.3" {
+		t.Fatalf("retry of the second attempt = %+v %v", next, err)
+	}
+}
+
+func TestAFailedStoreIsNotReplannedTwiceForTheSameAttempt(t *testing.T) {
+	o := accept(t, tr.PurposePutaway, decant, asrs, putawayPlan())
+	move, _ := o.Next(t0)
+	must(t, o.ResolveTo(move.Ref, in1))
+	must(t, o.Delivered(move.Ref, t0))
+	store, _ := o.Next(t0)
+	must(t, o.LegFailed(store.Ref, t0.Add(time.Minute)))
+	replan := []routing.LegPlan{
+		{Subsystem: routing.SubsystemAmr, SubsystemID: "AMR1", Kind: routing.KindMove, From: in1, To: in2},
+		{Subsystem: routing.SubsystemAsrs, SubsystemID: "ASRS1", Kind: routing.KindStore, From: in2, To: asrs},
+	}
+	must(t, o.Replan(store.Ref, replan, t0.Add(time.Minute)))
+	legs := len(o.Legs())
+	if err := o.Replan(store.Ref, replan, t0.Add(2*time.Minute)); !errors.Is(err, to.ErrNotRetryable) {
+		t.Fatalf("a second Replan of the same failed store = %v, want ErrNotRetryable", err)
+	}
+	if len(o.Legs()) != legs || o.Replans() != 1 {
+		t.Fatalf("a refused re-plan changed the order: %d legs (was %d), %d replans", len(o.Legs()), legs, o.Replans())
+	}
+}

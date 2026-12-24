@@ -76,7 +76,7 @@ func newEnvWithClients(t *testing.T, asrs func(*memory.Asrs) ports.AsrsClient, a
 		amr: memory.NewAmr(), metrics: &memory.Metrics{}}
 	e.svc, err = usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{
 		UoW: memory.NewUnitOfWork(s), Lock: memory.FlowLock{}, Requests: memory.NewRequests(s), Orders: e.orders, Tracks: e.tracks,
-		Stations: memory.NewStations(s), Capacities: e.caps, Units: memory.NewUnits(s), Commands: e.cmds, Inbox: memory.NewInbox(s),
+		Stations: memory.NewStations(s), Capacities: e.caps, Units: memory.NewUnits(s), Commands: e.cmds, Restrictions: memory.NewRestrictions(s), Inbox: memory.NewInbox(s),
 		Sink: e.events, Asrs: asrs(e.asrs), Amr: amr(e.amr), Clock: e.clock, IDs: memory.NewIDs("u"), Metrics: e.metrics, Kick: &memory.Kicker{},
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {

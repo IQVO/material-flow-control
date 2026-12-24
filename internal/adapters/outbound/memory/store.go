@@ -10,6 +10,7 @@ import (
 	"github.com/IQVO/material-flow-control/internal/application/command"
 	"github.com/IQVO/material-flow-control/internal/application/facts"
 	"github.com/IQVO/material-flow-control/internal/application/idempotency"
+	"github.com/IQVO/material-flow-control/internal/domain/arearestriction"
 	"github.com/IQVO/material-flow-control/internal/domain/capacity"
 	"github.com/IQVO/material-flow-control/internal/domain/containertrack"
 	"github.com/IQVO/material-flow-control/internal/domain/stationqueue"
@@ -21,28 +22,29 @@ import (
 var ErrInjected = errors.New("injected failure")
 
 type tables struct {
-	requests   map[string]transportrequest.Record
-	orders     map[string]transportorder.Snapshot
-	orderIDs   []string
-	refs       map[string]string
-	tracks     map[string]containertrack.Snapshot
-	moves      map[string][]containertrack.Move
-	stations   map[string]stationqueue.Snapshot
-	capacities map[string]capacity.Snapshot
-	units      map[string]facts.EquipmentState
-	commands   []command.Command
-	inbox      map[string]string
-	events     []any
-	idem       map[string]idempotency.IdempotencyRecord
-	tags       map[string]int
-	seq        int64
+	requests     map[string]transportrequest.Record
+	orders       map[string]transportorder.Snapshot
+	orderIDs     []string
+	refs         map[string]string
+	tracks       map[string]containertrack.Snapshot
+	moves        map[string][]containertrack.Move
+	stations     map[string]stationqueue.Snapshot
+	capacities   map[string]capacity.Snapshot
+	units        map[string]facts.EquipmentState
+	commands     []command.Command
+	inbox        map[string]string
+	events       []any
+	idem         map[string]idempotency.IdempotencyRecord
+	tags         map[string]int
+	restrictions map[string]arearestriction.State
+	seq          int64
 }
 
 func newTables() tables {
 	return tables{requests: map[string]transportrequest.Record{}, orders: map[string]transportorder.Snapshot{}, refs: map[string]string{},
 		tracks: map[string]containertrack.Snapshot{}, moves: map[string][]containertrack.Move{}, stations: map[string]stationqueue.Snapshot{},
 		capacities: map[string]capacity.Snapshot{}, units: map[string]facts.EquipmentState{}, inbox: map[string]string{},
-		idem: map[string]idempotency.IdempotencyRecord{}, tags: map[string]int{}}
+		idem: map[string]idempotency.IdempotencyRecord{}, tags: map[string]int{}, restrictions: map[string]arearestriction.State{}}
 }
 
 func cloneMap[K comparable, V any](m map[K]V) map[K]V {
@@ -57,7 +59,7 @@ func (t tables) clone() tables {
 	c := t
 	c.requests, c.orders, c.refs, c.tracks = cloneMap(t.requests), cloneMap(t.orders), cloneMap(t.refs), cloneMap(t.tracks)
 	c.stations, c.capacities, c.units, c.inbox = cloneMap(t.stations), cloneMap(t.capacities), cloneMap(t.units), cloneMap(t.inbox)
-	c.idem, c.tags = cloneMap(t.idem), cloneMap(t.tags)
+	c.idem, c.tags, c.restrictions = cloneMap(t.idem), cloneMap(t.tags), cloneMap(t.restrictions)
 	c.moves = make(map[string][]containertrack.Move, len(t.moves))
 	for k, v := range t.moves {
 		c.moves[k] = append([]containertrack.Move(nil), v...)
@@ -86,8 +88,8 @@ func (s *Store) with(fn func(t *tables)) {
 }
 
 // FailNext arms the next write of repo to fail with ErrInjected (atomicity tests): "requests" (Insert), "orders"
-// (Insert, Save), "tracks" (Save), "stations" (Save), "capacities" (Save), "commands" (Enqueue only) and "events"
-// (Append). Every other repository (units, inbox, idempotency) and every other write ignores it. carry (Task 8 review)
+// (Insert, Save), "tracks" (Save), "stations" (Save), "capacities" (Save), "commands" (Enqueue only), "events"
+// (Append) and "restrictions" (Insert, Save). Every other repository (units, inbox, idempotency) and every other write ignores it. carry (Task 8 review)
 func (s *Store) FailNext(repo string) { s.with(func(*tables) { s.failOn[repo] = true }) }
 
 func (s *Store) injected(repo string) error {

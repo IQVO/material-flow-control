@@ -8,7 +8,7 @@ import (
 	"github.com/IQVO/material-flow-control/internal/application/facts"
 )
 
-// The asrs-control payloads (contracts/asrs-control.asyncapi.yaml, pinned from asrs-control develop b23a5a2;
+// The asrs-control payloads (contracts/asrs-control.asyncapi.yaml, pinned from asrs-control develop at the commit contracts/pinned.json names;
 // carry (Task 15 review)). plc_timestamp is ignored (tolerant reader).
 
 type containerStoredData struct {

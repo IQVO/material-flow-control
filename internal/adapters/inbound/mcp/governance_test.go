@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -18,8 +19,10 @@ import (
 //	go test ./internal/adapters/inbound/mcp -run TestToolRegistryGolden -update
 var update = flag.Bool("update", false, "rewrite the MCP tool registry golden file")
 
-// wantTools is the curated, READ-ONLY tool set (ADR 0007), alphabetical like the SDK lists them.
-var wantTools = []string{"get_container_track", "get_station", "get_transport", "list_equipment_units", "list_subsystems"}
+// wantTools is the curated tool set: the five read tools (ADR 0007) and the two authority L3 restriction tools (ADR 0010),
+// alphabetical like the SDK lists them.
+var wantTools = []string{"get_container_track", "get_station", "get_transport", "lift_area_restriction", "list_equipment_units",
+	"list_subsystems", "request_area_restriction"}
 
 func listTools(t *testing.T, h *harness) []*sdk.Tool {
 	t.Helper()
@@ -57,17 +60,78 @@ func writeVerbViolations(names []string) []string {
 	return out
 }
 
+// authorityOf is the level a tool declares in its Meta.
+func authorityOf(tool *sdk.Tool) string {
+	level, _ := tool.Meta["com.warehouse/authority"].(string)
+	return level
+}
+
+// toolsAt are the listed tools whose authority level is one of levels.
+func toolsAt(tools []*sdk.Tool, levels ...string) []*sdk.Tool {
+	var out []*sdk.Tool
+	for _, tool := range tools {
+		if slices.Contains(levels, authorityOf(tool)) {
+			out = append(out, tool)
+		}
+	}
+	return out
+}
+
+func namesOf(tools []*sdk.Tool) []string {
+	var out []string
+	for _, tool := range tools {
+		out = append(out, tool.Name)
+	}
+	return out
+}
+
+// TestWriteVerbSensorFailsOnWriteNames applies the write-verb sensor to the READ tools (authority L1 or L2): none may
+// start with a write verb. A write verb on an L1 tool is flagged.
 func TestWriteVerbSensorFailsOnWriteNames(t *testing.T) {
-	if got := writeVerbViolations(wantTools); len(got) != 0 {
-		t.Fatalf("write verbs on the read-only surface: %v", got)
+	reads := namesOf(toolsAt(listTools(t, newHarness(t)), "L1", "L2"))
+	if len(reads) != 5 {
+		t.Fatalf("read tools = %v, want the five", reads)
+	}
+	if got := writeVerbViolations(reads); len(got) != 0 {
+		t.Fatalf("write verbs on the read tools: %v", got)
 	}
 	if got := writeVerbViolations([]string{"get_x", "cancel_transport", "resolve_clarification"}); len(got) != 2 {
 		t.Fatalf("sensor missed a write verb: %v", got)
 	}
 }
 
-func TestEveryToolIsReadOnlyClosedWorldAndL1(t *testing.T) {
-	for _, tool := range listTools(t, newHarness(t)) {
+// toolsWithWriteVerbNotL3 names the tools whose name starts with a write verb and that do not declare L3.
+func toolsWithWriteVerbNotL3(tools []*sdk.Tool) []string {
+	var out []string
+	for _, tool := range tools {
+		if len(writeVerbViolations([]string{tool.Name})) == 1 && authorityOf(tool) != "L3" {
+			out = append(out, tool.Name)
+		}
+	}
+	return out
+}
+
+func TestEveryWriteVerbToolIsL3(t *testing.T) {
+	tools := listTools(t, newHarness(t))
+	if got := toolsWithWriteVerbNotL3(tools); len(got) != 0 {
+		t.Fatalf("tools with a write verb that are not L3: %v", got)
+	}
+	if got := namesOf(toolsAt(tools, "L3")); !slices.Equal(got, []string{"lift_area_restriction", "request_area_restriction"}) {
+		t.Fatalf("L3 tools = %v, want the two restriction tools", got)
+	}
+	l1 := &sdk.Tool{Name: "cancel_transport", Meta: sdk.Meta{"com.warehouse/authority": "L1"}}
+	l3 := &sdk.Tool{Name: "request_area_restriction", Meta: sdk.Meta{"com.warehouse/authority": "L3"}}
+	if got := toolsWithWriteVerbNotL3([]*sdk.Tool{l1, l3}); !slices.Equal(got, []string{"cancel_transport"}) {
+		t.Fatalf("the sensor reported %v, want exactly cancel_transport", got)
+	}
+}
+
+func TestEveryReadToolIsReadOnlyClosedWorldAndL1(t *testing.T) {
+	reads := toolsAt(listTools(t, newHarness(t)), "L1")
+	if len(reads) != 5 {
+		t.Fatalf("L1 tools = %v, want five", namesOf(reads))
+	}
+	for _, tool := range reads {
 		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || !tool.Annotations.IdempotentHint {
 			t.Errorf("tool %s is not annotated read-only and idempotent", tool.Name)
 			continue
@@ -75,8 +139,25 @@ func TestEveryToolIsReadOnlyClosedWorldAndL1(t *testing.T) {
 		if tool.Annotations.OpenWorldHint == nil || *tool.Annotations.OpenWorldHint {
 			t.Errorf("tool %s is not closed-world", tool.Name)
 		}
-		if level, _ := tool.Meta["com.warehouse/authority"].(string); level != "L1" {
-			t.Errorf("tool %s authority = %v, want L1", tool.Name, tool.Meta)
+	}
+}
+
+func TestEveryWriteToolIsL3IdempotentAndNotDestructive(t *testing.T) {
+	tools := listTools(t, newHarness(t))
+	var writes []*sdk.Tool
+	for _, tool := range tools {
+		if tool.Annotations != nil && !tool.Annotations.ReadOnlyHint {
+			writes = append(writes, tool)
+		}
+	}
+	if got := namesOf(writes); !slices.Equal(got, []string{"lift_area_restriction", "request_area_restriction"}) {
+		t.Fatalf("tools that are not read-only = %v, want the two restriction tools", got)
+	}
+	for _, tool := range writes {
+		a := tool.Annotations
+		if authorityOf(tool) != "L3" || a.ReadOnlyHint || !a.IdempotentHint || a.DestructiveHint == nil || *a.DestructiveHint ||
+			a.OpenWorldHint == nil || *a.OpenWorldHint {
+			t.Errorf("write tool %s: authority %q, annotations %+v", tool.Name, authorityOf(tool), a)
 		}
 	}
 }

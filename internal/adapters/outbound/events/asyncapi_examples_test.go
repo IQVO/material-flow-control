@@ -37,8 +37,8 @@ func TestEveryAsyncAPIExampleIsTheEncoderOutputOfItsGoldenCase(t *testing.T) {
 			delete(doc.Components.Messages, name)
 		}
 	}
-	if len(doc.Components.Messages) != 7 {
-		t.Fatalf("%d published messages, want 7", len(doc.Components.Messages))
+	if len(doc.Components.Messages) != 12 {
+		t.Fatalf("%d published messages, want 12", len(doc.Components.Messages))
 	}
 	for name, m := range doc.Components.Messages {
 		for _, ex := range m.Examples {

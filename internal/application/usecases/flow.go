@@ -7,6 +7,7 @@ import (
 
 	"github.com/IQVO/material-flow-control/internal/application/command"
 	"github.com/IQVO/material-flow-control/internal/application/ports"
+	"github.com/IQVO/material-flow-control/internal/domain/arearestriction"
 	"github.com/IQVO/material-flow-control/internal/domain/capacity"
 	"github.com/IQVO/material-flow-control/internal/domain/containertrack"
 	"github.com/IQVO/material-flow-control/internal/domain/layout"
@@ -30,11 +31,14 @@ type flow struct {
 	cmds    []command.Command
 	caps    []capacity.Snapshot
 	ended   []*transportorder.Order
+
+	restrictions map[string]*arearestriction.AreaRestriction
 }
 
 func (s *Service) newFlow(ctx context.Context) *flow {
 	return &flow{s: s, ctx: ctx, now: s.now(), orders: map[string]*transportorder.Order{}, fresh: map[string]bool{},
-		tracks: map[string]*containertrack.Track{}, queues: map[string]*stationqueue.Queue{}}
+		tracks: map[string]*containertrack.Track{}, queues: map[string]*stationqueue.Queue{},
+		restrictions: map[string]*arearestriction.AreaRestriction{}}
 }
 
 func (f *flow) keep(o *transportorder.Order) *transportorder.Order {

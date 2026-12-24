@@ -11,7 +11,7 @@ import (
 // SDK mints for every run (a client would GetTask an id that never existed); it keeps the caller's contextId.
 func TestTheReplyKeepsTheCallersContextAndNamesNoTask(t *testing.T) {
 	client := agent(t, fakeReads{})
-	msg := a2a.NewMessage(a2a.MessageRoleUser, skill("station_queue", map[string]any{"stationId": "ST1"}))
+	msg := a2a.NewMessage(a2a.MessageRoleUser, skill("capacity_and_queues", map[string]any{"view": "station_queue", "stationId": "ST1"}))
 	msg.ContextID = "ctx-9"
 	resp, err := client.SendMessage(context.Background(), &a2a.SendMessageRequest{Message: msg})
 	if err != nil {

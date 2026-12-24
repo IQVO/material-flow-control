@@ -51,6 +51,14 @@ type fileLayout struct {
 		LocationCode   string `yaml:"locationCode"`
 		HandoffPointID string `yaml:"handoffPointId"`
 	} `yaml:"clarificationPoints"`
+	Areas []struct {
+		Name          string   `yaml:"name"`
+		LocationCodes []string `yaml:"locationCodes"`
+		Amr           struct {
+			FleetID string `yaml:"fleetId"`
+			AreaID  string `yaml:"areaId"`
+		} `yaml:"amr"`
+	} `yaml:"areas"`
 }
 
 // LoadLayout reads and validates the layout file at path; every error names the file (carry, Task 2 review).
@@ -116,6 +124,10 @@ func (f fileLayout) spec() layout.Spec {
 	for _, c := range f.ClarificationPoints {
 		s.ClarificationPoints = append(s.ClarificationPoints, layout.ClarificationPoint{LocationCode: c.LocationCode,
 			HandoffPointID: c.HandoffPointID})
+	}
+	for _, a := range f.Areas {
+		s.Areas = append(s.Areas, layout.Area{Name: a.Name, LocationCodes: a.LocationCodes,
+			Amr: layout.AreaBinding{FleetID: a.Amr.FleetID, AreaID: a.Amr.AreaID}})
 	}
 	return s
 }

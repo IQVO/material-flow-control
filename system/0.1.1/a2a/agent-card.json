@@ -1,0 +1,111 @@
+{
+  "supportedInterfaces": [
+    {
+      "url": "http://material-flow-control-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "pushNotifications": false,
+    "streaming": false
+  },
+  "defaultInputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "description": "material-flow-control (read-only): transport status, container position, station queues, subsystem capacity and AS/RS unit states of the WCS material flow controller. Authority L1: it reads, it never moves a container.",
+  "name": "material-flow-control",
+  "provider": {
+    "organization": "IQVO",
+    "url": "https://github.com/IQVO/material-flow-control"
+  },
+  "skills": [
+    {
+      "description": "Answer one transport request: status (IN_PROGRESS, CANCEL_REQUESTED, COMPLETED, FAILED, REJECTED), reason, the container's last confirmed location and every leg with its subsystem, kind (RETRIEVE, MOVE, STORE), status, the subsystem's job or leg id and the robot. Arguments: transportRequestId (required). Answers a transport-request-not-found problem for an unknown id and a transport-request-expired problem for an id whose ended order the retention purged. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"transport_status\",\"arguments\":{\"transportRequestId\":\"task-1.1\"}}"
+      ],
+      "id": "transport_status",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Transport status",
+      "tags": [
+        "transport",
+        "read",
+        "authority:L1"
+      ]
+    },
+    {
+      "description": "Answer where a container physically is (IN_ASRS, AT_PORT, ON_ROBOT with the robot, AT_STATION, AT_HANDOFF, AT_CLARIFICATION, UNKNOWN), its active transport and its clarification reason. Arguments: containerId (required). Answers a container-track-not-found problem for an unknown container. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"container_position\",\"arguments\":{\"containerId\":\"TOTE-1\"}}"
+      ],
+      "id": "container_position",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Container position",
+      "tags": [
+        "container",
+        "read",
+        "authority:L1"
+      ]
+    },
+    {
+      "description": "Answer a goods-to-person station queue: buffer limit, the containers occupying it in position order and the containers waiting upstream in admission order (priority, then due time). Arguments: stationId (required). Answers a station-not-found problem for an unknown station. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"station_queue\",\"arguments\":{\"stationId\":\"ST1\"}}"
+      ],
+      "id": "station_queue",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Station queue",
+      "tags": [
+        "station",
+        "read",
+        "authority:L1"
+      ]
+    },
+    {
+      "description": "Answer the capacity of the AMR fleet, the AS/RS and every station as SubsystemCapacityChanged publishes it (status, units total and available, open work, capacity per hour, queue depth). No arguments. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"subsystem_capacity\",\"arguments\":{}}"
+      ],
+      "id": "subsystem_capacity",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Subsystem capacity",
+      "tags": [
+        "capacity",
+        "read",
+        "authority:L1"
+      ]
+    },
+    {
+      "description": "Answer the last reported state of every shuttle-and-lift unit of one AS/RS (IDLE, EXECUTE, HELD), as asrs-control's EquipmentStateChanged reported it. Arguments: asrsId (required). Answers an asrs-not-found problem for an AS/RS the layout does not name. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"equipment_units\",\"arguments\":{\"asrsId\":\"ASRS1\"}}"
+      ],
+      "id": "equipment_units",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "AS/RS unit states",
+      "tags": [
+        "asrs",
+        "equipment",
+        "read",
+        "authority:L1"
+      ]
+    }
+  ],
+  "version": "bc26b63-arm64"
+}

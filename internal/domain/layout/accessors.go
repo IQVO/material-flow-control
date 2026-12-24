@@ -18,6 +18,10 @@ func cloneSpec(s Spec) Spec {
 	s.Stations = append([]Station(nil), s.Stations...)
 	s.Handoffs = append([]Handoff(nil), s.Handoffs...)
 	s.ClarificationPoints = append([]ClarificationPoint(nil), s.ClarificationPoints...)
+	s.Areas = append([]Area(nil), s.Areas...)
+	for i := range s.Areas {
+		s.Areas[i].LocationCodes = append([]string(nil), s.Areas[i].LocationCodes...)
+	}
 	return s
 }
 

@@ -98,6 +98,59 @@ curl -X POST "$MFC/container-tracks/TOTE-1/clarification-resolution" -H 'Idempot
 `location` (optional) is where the container now is; the default is where the track is. `409 not-in-clarification`
 means it was already resolved; `422 unknown-location` names a place outside the layout.
 
+## A transport held for an area restriction
+
+A leg held because a place of its route lies in a restricted automation area stays `PENDING`; its `REQUEST_LEG` row in
+`subsystem_commands` stays `PENDING` with `last_error` `the leg's place is in a restricted automation area`, is due
+again every `AREA_COMMAND_RETRY_SECONDS` (5) without counting an attempt, and its `deadline` is renewed each time, so
+the row never expires while the restriction lasts. The leg is sent once the restriction is `LIFTED`. A cancellation by
+the WES of such a transport ends it `FAILED` with reason `CANCELLED` at the next dispatch, and makes no subsystem
+call.
+
+A `MOVE` into an AS/RS whose recommended input port lies in the restricted area waits for the lift even when another
+input port is free: asrs-control keeps recommending the restricted port, and the dispatcher asks for the recommendation
+again every 5 s; the leg goes out as soon as the recommended port is outside the area.
+
+A robot that fails inside a restricted area is not timed out while the restriction lasts: the leg timeout does not run
+for a leg with an end in the area, a picked-up leg included. Check the robot itself, not the transport.
+
+## A stalled area restriction
+
+`AreaRestrictionStalled` is published once per period of a restriction (a `REQUESTED` period, or a lift) that does not
+progress. The same condition is on the restriction's view as `stalled` and `stall_cause`; the area, the stall time and
+the attempts (`close_attempts`, `close_error`, `reopen_attempts`, `reopen_error`) are there too. Look at it with
+`GET /area-restrictions?open=true`. The tick logs `area restriction stalled` (WARN, with `area` and `cause`).
+
+A stall does not put a person at risk, because nothing in this service is a safety function: the robots' own
+safety-rated scanner and stop circuit protect a person who walks into an area. The stall means the restriction is not
+doing what it was asked to do, so the people waiting for the area must be told.
+
+| `stall_cause` | What happened | What to do |
+| --- | --- | --- |
+| `CLEARANCE_STALLED` | amr-fleet-control closed the area but a robot cannot leave it | a robot cannot leave the fleet area: follow amr-fleet-control's runbook |
+| `PRODUCER_REFUSED` | the close was refused for good, or a refusal that may pass (`area-not-found`, the area is absent from the running map) lasted past `AREA_CLOSE_DEADLINE_SECONDS` | read `close_error`: the map lacks the area, or the request was refused for good; fix the map or the layout binding, lift the restriction and request it again |
+| `PRODUCER_UNREACHABLE` | no close was accepted within `AREA_CLOSE_DEADLINE_SECONDS` because amr-fleet-control did not answer | amr-fleet-control is down or not answering: the calls continue every `AREA_COMMAND_RETRY_SECONDS` and the restriction stays in force (legs are held, requests refused) until it answers |
+| `LIFT_UNCONFIRMED` | the lift was asked but amr-fleet-control did not confirm the reopening within `AREA_CLOSE_DEADLINE_SECONDS` | see below |
+
+A stall is never cleared by software. Lifting a stalled `REQUESTED` restriction and requesting again starts a new
+period and a new close. A stalled `LIFTING` restriction is not lifted again: the reopen key is stable, so a second send
+would only replay the producer's answer, and a reopening the producer refused for good (`reopen_error`) is not sent
+again. It ends when the area is reopened on the producer's side (its operator, or a repaired link): the fact arrives
+and the restriction is `LIFTED`. If amr-fleet-control no longer holds the closure (it was reopened, or replaced), its
+answer `closure-not-found` ends the restriction at once when it answered this restriction's close, and in any case once
+`AREA_CLOSE_DEADLINE_SECONDS` have passed since the lift was requested. Before that a restriction whose close was never
+answered is reopened again every `AREA_COMMAND_RETRY_SECONDS`: the close may have reached the producer and still land,
+and the service never lifts a restriction without an answer of the producer or its fact. A lift of a restriction that
+never reached the producer therefore ends by itself at the deadline; it is not a record without an exit. The tick
+can publish `LIFT_UNCONFIRMED` once just before the `closure-not-found` that lifts the restriction (no call is due at
+the deadline tick); the lift follows at the next call, at most `AREA_COMMAND_RETRY_SECONDS` later.
+
+While a restriction is stalled, nothing else changes: the flow policy still holds legs and refuses requests for the
+area, and the tick keeps calling at `AREA_COMMAND_RETRY_SECONDS` while a call is still due. A stall does not stop the
+retries: a stalled restriction whose close or reopen went unanswered or was refused as retryable (a refusal for good
+is not sent again) is called again every `AREA_COMMAND_RETRY_SECONDS`, one call per restriction per interval, until it
+is lifted or the producer answers; a producer that comes back is reached with no action of yours.
+
 ## LEG_TIMEOUT failures
 
 `TransportFailed` with `reason` `TIMEOUT` means a leg the subsystem accepted showed no progress fact for

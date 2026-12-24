@@ -45,3 +45,31 @@ The full CloudEvents `type` of every fact this context publishes (`apis/asyncapi
 | `com.warehouse.wes.material-flow-control.transportorder.TransportFailed` | transport order id |
 | `com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification` | container id |
 | `com.warehouse.wes.material-flow-control.subsystemcapacity.SubsystemCapacityChanged` | `<kind>/<id>` |
+| `com.warehouse.wes.material-flow-control.arearestriction.AreaRestricted` | automation area name |
+| `com.warehouse.wes.material-flow-control.arearestriction.AreaClearedForEntry` | automation area name |
+| `com.warehouse.wes.material-flow-control.arearestriction.AreaEntryRevoked` | automation area name |
+| `com.warehouse.wes.material-flow-control.arearestriction.AreaRestrictionStalled` | automation area name |
+| `com.warehouse.wes.material-flow-control.arearestriction.AreaRestrictionLifted` | automation area name |
+
+## Amendment (2026-12-03): five area restriction facts
+
+Why: ADR 0009 adds the AreaRestriction aggregate, which keeps automation out of an automation area. Its five
+domain events are published like the seven above (decisions 1, 3 and 5 apply unchanged: encoded in the unit of
+work that raised them, written to both topics under one id, this context's clock, an event without an encoder
+fails the unit of work).
+
+1. Entity segment `arearestriction`; the types are `AreaRestricted`, `AreaClearedForEntry`, `AreaEntryRevoked`,
+   `AreaRestrictionStalled` and `AreaRestrictionLifted`.
+2. Subject and Kafka key = the automation area's name, so every fact of one area lands on one partition in order:
+   a consumer reads `AreaClearedForEntry` before `AreaEntryRevoked`.
+3. Location vocabulary only (decision 4 holds): `data` names the area and its location codes, never a robot, node,
+   leg, port or handoff point, and no identifier of amr-fleet-control's own areas.
+4. `initiated_by` (`via`, and `proposal_id`, `approved_by`, `agent_id` when known) is present on `AreaRestricted` and
+   `AreaRestrictionLifted` only when the write arrived through an agent surface; `lifted_by` is present when a
+   person or agent lifted it.
+5. `AreaClearedForEntry` is not a safety statement: the fleet controller holds no reservation in the area and sends
+   no robot there, and a person is protected by the robot's own safety-rated scanner and stop circuit.
+6. `AreaRestricted`, `AreaClearedForEntry` and `AreaRestrictionLifted` are meant for fulfillment-execution;
+   `AreaRestrictionStalled` and `AreaEntryRevoked` for exception-management, which opens a case on them. Neither
+   consumes them yet, so each message carries `x-no-consumer-reason`.
+   fulfillment-execution also reads the refusal on `TransportRejected`, not these facts.

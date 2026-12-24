@@ -1,0 +1,20 @@
+{
+  "name": "com.warehouse.wes/material-flow-control",
+  "version": "0.1.1",
+  "title": "Material Flow Control MCP",
+  "description": "The material flow controller of the WCS tier and the one door from the WES to the automation: it accepts or rejects a transport request at once, splits an accepted request into legs through handoff points (an AS/RS retrieve or store, an AMR move), starts each leg only after the previous handoff was confirmed, keeps the one physical position of every container inside the automation, sequences arrivals at each goods-to-person station under its buffer limit, sends unknown or mismatched containers to clarification, and aggregates subsystem capacity.",
+  "websiteUrl": "https://iqvo.github.io/material-flow-control/",
+  "repository": {
+    "url": "https://github.com/IQVO/material-flow-control",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://localhost:8010/api/mcp/material-flow-control",
+      "protocolVersions": [
+        "2026-07-28"
+      ]
+    }
+  ]
+}

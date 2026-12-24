@@ -1,0 +1,446 @@
+{
+  "apiVersion": "warehouse/mcp-primitives/v1",
+  "server": "com.warehouse.wes/material-flow-control",
+  "tools": [
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read where a container physically is (IN_ASRS, AT_PORT, ON_ROBOT with the robot, AT_STATION, AT_HANDOFF, AT_CLARIFICATION, UNKNOWN), its active transport and its clarification reason. Read-only; an unknown container fails with container-track-not-found.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "containerId": {
+            "type": "string",
+            "description": "the container id (LPN), e.g. TOTE-1"
+          }
+        },
+        "required": [
+          "containerId"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_container_track",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "container_id": {
+            "type": "string"
+          },
+          "position": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "robot": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "active_transport_request_id": {
+            "type": "string"
+          },
+          "clarification_reason": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "moves": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "container_id",
+          "position",
+          "updated_at",
+          "moves"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read a goods-to-person station queue: buffer limit, the containers occupying it in position order and the containers waiting upstream in admission order (priority, then due time). Read-only; an unknown station fails with station-not-found.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stationId": {
+            "type": "string",
+            "description": "the goods-to-person station id of the layout, e.g. ST1"
+          }
+        },
+        "required": [
+          "stationId"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_station",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "station_id": {
+            "type": "string"
+          },
+          "buffer_limit": {
+            "type": "integer"
+          },
+          "occupied": {
+            "type": "integer"
+          },
+          "occupants": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "waiting": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "station_id",
+          "buffer_limit",
+          "occupied",
+          "occupants",
+          "waiting"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read one transport request: status (IN_PROGRESS, CANCEL_REQUESTED, COMPLETED, FAILED, REJECTED), reason, the container's last confirmed location, and every leg with its subsystem, kind (RETRIEVE, MOVE, STORE), status, the subsystem's job or leg id and the robot. Read-only; an unknown id fails with transport-request-not-found, an id whose ended order the retention purged with transport-request-expired.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "transportRequestId": {
+            "type": "string",
+            "description": "the WES transport_request_id, e.g. task-1.1"
+          }
+        },
+        "required": [
+          "transportRequestId"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_transport",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "transport_request_id": {
+            "type": "string"
+          },
+          "transport_order_id": {
+            "type": "string"
+          },
+          "container_id": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "subsystem_reason": {
+            "type": "string"
+          },
+          "container_location": {
+            "type": "string"
+          },
+          "legs_total": {
+            "type": "integer"
+          },
+          "legs_done": {
+            "type": "integer"
+          },
+          "retries": {
+            "type": "integer"
+          },
+          "legs": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "seq": {
+                  "type": "integer"
+                },
+                "attempt": {
+                  "type": "integer"
+                },
+                "reference": {
+                  "type": "string"
+                },
+                "subsystem": {
+                  "type": "string"
+                },
+                "subsystem_id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "subsystem_ref": {
+                  "type": "string"
+                },
+                "robot": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "seq",
+                "attempt",
+                "reference",
+                "subsystem",
+                "subsystem_id",
+                "kind",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "accepted_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "transport_request_id",
+          "container_id",
+          "purpose",
+          "status",
+          "legs_total",
+          "legs_done",
+          "retries",
+          "legs"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the last reported state of every shuttle-and-lift unit of one AS/RS (IDLE, EXECUTE, HELD), as asrs-control's EquipmentStateChanged reported it. Read-only; an AS/RS the layout does not name fails with asrs-not-found.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "asrsId": {
+            "type": "string",
+            "description": "the AS/RS id of the layout, e.g. ASRS1"
+          }
+        },
+        "required": [
+          "asrsId"
+        ],
+        "additionalProperties": false
+      },
+      "name": "list_equipment_units",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "asrs_id": {
+            "type": "string"
+          },
+          "units": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "unit_id": {
+                  "type": "string"
+                },
+                "aisle": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "changed_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "unit_id",
+                "aisle",
+                "state",
+                "changed_at"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "asrs_id",
+          "units"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the capacity of the AMR fleet, the AS/RS and every station as SubsystemCapacityChanged publishes it (status, units total and available, open work, capacity per hour, queue depth). Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "name": "list_subsystems",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "subsystems": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "subsystem_kind": {
+                  "type": "string"
+                },
+                "subsystem_id": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "units_total": {
+                  "type": "integer"
+                },
+                "units_available": {
+                  "type": "integer"
+                },
+                "open_work": {
+                  "type": "integer"
+                },
+                "capacity_per_hour": {
+                  "type": "integer"
+                },
+                "queue_depth": {
+                  "type": "integer"
+                },
+                "measured_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "subsystem_kind",
+                "subsystem_id",
+                "status",
+                "units_total",
+                "units_available",
+                "open_work",
+                "capacity_per_hour",
+                "queue_depth",
+                "measured_at"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "subsystems"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "resources": [],
+  "resourceTemplates": [
+    {
+      "description": "One goods-to-person station queue: buffer limit, the containers occupying it and the containers waiting upstream.",
+      "mimeType": "application/json",
+      "name": "station",
+      "uriTemplate": "warehouse://material-flow-control/stations/{stationId}"
+    }
+  ],
+  "prompts": [
+    {
+      "arguments": [
+        {
+          "name": "transportRequestId",
+          "description": "the WES transport_request_id to review, e.g. task-1.1",
+          "required": true
+        }
+      ],
+      "description": "Standard operating procedure for reviewing one transport request: read it, its container and its station, and report the leg that is waiting and why.",
+      "name": "review_transport"
+    }
+  ]
+}

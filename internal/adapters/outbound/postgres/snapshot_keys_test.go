@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/IQVO/material-flow-control/internal/application/facts"
+	"github.com/IQVO/material-flow-control/internal/domain/arearestriction"
 	"github.com/IQVO/material-flow-control/internal/domain/capacity"
 	"github.com/IQVO/material-flow-control/internal/domain/containertrack"
 	"github.com/IQVO/material-flow-control/internal/domain/stationqueue"
@@ -37,6 +38,7 @@ var storedJSON = []struct {
 	{"station_queues.snapshot", stationqueue.Snapshot{}},
 	{"subsystem_capacities.snapshot", capacity.Snapshot{}},
 	{"equipment_units.state", facts.EquipmentState{}},
+	{"area_restrictions.snapshot", arearestriction.State{}},
 }
 
 func TestTheStoredJSONShapesArePinned(t *testing.T) {

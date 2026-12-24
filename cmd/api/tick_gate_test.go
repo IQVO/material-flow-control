@@ -26,7 +26,7 @@ func TestTheTickFailsNoLegBeforeTheSubsystemFactsAreCaughtUp(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		a.tickLoop(ctx, func(context.Context) (int, error) { ticks.Add(1); return 0, nil })
+		a.tickLoop(ctx, "tick failed", func(context.Context) (int, error) { ticks.Add(1); return 0, nil })
 	}()
 	time.Sleep(50 * time.Millisecond)
 	if n := ticks.Load(); n != 0 {

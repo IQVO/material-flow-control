@@ -28,7 +28,7 @@ func TestTheClarifyPathPublishesOneClarificationPerContainer(t *testing.T) {
 	events, tracks := memory.NewEvents(st), memory.NewTracks(st)
 	s, err := NewService(l, DefaultConfig(), Deps{UoW: memory.NewUnitOfWork(st), Lock: memory.FlowLock{}, Requests: memory.NewRequests(st),
 		Orders: memory.NewOrders(st), Tracks: tracks, Stations: memory.NewStations(st), Capacities: memory.NewCapacities(st),
-		Units: memory.NewUnits(st), Commands: memory.NewCommands(st), Inbox: memory.NewInbox(st), Sink: events, Clock: clock,
+		Units: memory.NewUnits(st), Commands: memory.NewCommands(st), Restrictions: memory.NewRestrictions(st), Inbox: memory.NewInbox(st), Sink: events, Clock: clock,
 		IDs: memory.NewIDs("u"), Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)

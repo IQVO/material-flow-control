@@ -80,7 +80,7 @@ func TestAFleetOfZeroRobotsIsAValidCapacityFact(t *testing.T) {
 func TestTheAmrReaderIsItsOwnFixedGroup(t *testing.T) {
 	c := NewAmrConsumer([]string{"127.0.0.1:9092"}, "material-flow-control.amr-fleet-control-events", &recorder{}, quiet())
 	defer func() { _ = c.Close() }()
-	if c.Topic != "warehouse.amr-fleet-control.events" || len(c.Handlers) != 5 || c.DLQ == nil {
+	if c.Topic != "warehouse.amr-fleet-control.events" || len(c.Handlers) != 9 || c.DLQ == nil {
 		t.Fatalf("consumer = %+v", c)
 	}
 }

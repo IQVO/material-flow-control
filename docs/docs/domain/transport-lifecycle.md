@@ -75,7 +75,7 @@ line. A fact never moves a leg back: a fact may arrive before the dispatcher rec
 | any other failed RETRIEVE or STORE | `SUBSYSTEM_FAULT` |
 | a leg request refused RETRYABLE, a 5xx, a timeout | retried under the same key (1 s to 30 s) until `LEG_REQUEST_DEADLINE_SECONDS`; then `SUBSYSTEM_FAULT` |
 | a leg request refused FINAL | `SUBSYSTEM_FAULT` at once, logged at ERROR |
-| no progress fact for `LEG_TIMEOUT_SECONDS` | `TIMEOUT` and a best-effort `CANCEL_LEG` |
+| no progress fact for `LEG_TIMEOUT_SECONDS` | `TIMEOUT` and a best-effort `CANCEL_LEG` (not for a leg with an end in a restricted automation area: the restriction explains the standstill) |
 
 ## Cancellation (decision D15)
 
@@ -87,3 +87,17 @@ line. A fact never moves a leg back: a fact may arrive before the dispatcher rec
 | in a leg not yet picked up, which does not start at an AS/RS output port | `202` `CANCEL_REQUESTED` and a `CANCEL_LEG`; the subsystem's `CANCELLED` ends the transport `CANCELLED`; a refusal, or a leg that completes first, lets it run to its normal outcome |
 | on a robot, or waiting on an AS/RS output port (ruling P4-R6) | `409 transport-not-cancellable` |
 | in an ended or rejected request | `409 transport-ended` |
+
+## Area restrictions
+
+While an automation area is restricted (from `REQUESTED` until the restriction is `LIFTED`), no transport request to
+or from a place of the area is accepted (`DESTINATION_UNREACHABLE`). A leg not yet handed to a subsystem (`PENDING`)
+is held by the dispatcher: its command is deferred with no call and the leg resumes once the restriction is lifted.
+A leg the subsystem accepted and that has not picked up (`REQUESTED` or `ASSIGNED`) is asked to cancel through the
+same path as a cancellation requested by the WES: `CancelRequested` and a `CANCEL_LEG`, and the subsystem's
+`CANCELLED` ends the transport `CANCELLED`. The AS/RS output-port rule of a WES cancellation does not apply, because
+the leg is cancelled for the area: the container may already stand inside the area, or, when the leg leaves a free
+output port into the area, be left `AT_PORT` on that port (the transport ends `FAILED` with reason `CANCELLED`, and the
+port stays occupied until a new request moves the container). The leg's timeout clock is not restarted. A leg that
+picked up runs to completion. A WES cancellation of a transport whose leg is held ends it `CANCELLED` at the next
+dispatch, with no call to the subsystem: nothing was handed over, so nothing is left to cancel.

@@ -1,6 +1,7 @@
 // Package layout is the material-flow layout (ADR 0002): the AS/RS systems with their ports, the AMR fleet, the
 // goods-to-person stations with their buffer limits (ADR 0001), the other handoffs and the clarification points,
-// and the places a transport request can name.
+// the automation areas (named groups of places bound to an area of the fleet's map), and the places a transport
+// request can name.
 package layout
 
 import (
@@ -82,17 +83,21 @@ type Spec struct {
 	Stations            []Station
 	Handoffs            []Handoff
 	ClarificationPoints []ClarificationPoint
+	Areas               []Area
 }
 
 // Layout is a validated Spec with its lookups. It is immutable after New.
 type Layout struct {
-	spec      Spec
-	byRef     map[string]Place
-	byHandoff map[string]Place
-	ports     map[string]Place
-	asrs      map[string]Asrs
-	stations  map[string]Station
-	inputs    map[string][]Place
+	spec          Spec
+	byRef         map[string]Place
+	byHandoff     map[string]Place
+	ports         map[string]Place
+	asrs          map[string]Asrs
+	stations      map[string]Station
+	inputs        map[string][]Place
+	areas         map[string]Area
+	areaOfCode    map[string]string
+	areaByBinding map[string]string
 }
 
 func invalid(format string, args ...any) error {
@@ -118,7 +123,8 @@ func New(s Spec) (*Layout, error) {
 	}
 	s = cloneSpec(s)
 	l := &Layout{spec: s, byRef: map[string]Place{}, byHandoff: map[string]Place{}, ports: map[string]Place{},
-		asrs: map[string]Asrs{}, stations: map[string]Station{}, inputs: map[string][]Place{}}
+		asrs: map[string]Asrs{}, stations: map[string]Station{}, inputs: map[string][]Place{},
+		areas: map[string]Area{}, areaOfCode: map[string]string{}, areaByBinding: map[string]string{}}
 	for i, a := range s.Asrs {
 		if err := l.addAsrs(i, a); err != nil {
 			return nil, err
@@ -143,6 +149,12 @@ func New(s Spec) (*Layout, error) {
 		}
 		p := Place{Kind: PlaceClarification, Code: c.LocationCode, HandoffPointID: c.HandoffPointID}
 		if err := l.addAMRPlace(c.LocationCode, p); err != nil {
+			return nil, err
+		}
+	}
+	// The areas come last: every location code they name can then be resolved.
+	for i, a := range s.Areas {
+		if err := l.addArea(i, a); err != nil {
 			return nil, err
 		}
 	}

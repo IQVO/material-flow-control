@@ -39,8 +39,22 @@ func NewRouter(s *Server, logger *slog.Logger) http.Handler {
 	}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(otelchi.Middleware(name, otelchi.WithChiRoutes(r)))
-	r.Use(otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(name)))
+	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
+	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
+	// traces free of health-check noise.
+	r.Use(otelchi.Middleware(name, otelchi.WithChiRoutes(r),
+		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/healthz" })))
+	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(name))
+	r.Use(func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/healthz" {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	})
 	r.Use(requestlog.RequestLogger(logger))
 	r.Use(recoverPanic)
 	r.Get("/healthz", handleHealthz)
@@ -49,6 +63,8 @@ func NewRouter(s *Server, logger *slog.Logger) http.Handler {
 	r.Get("/container-tracks/{containerId}", s.handleGetTrack)
 	r.Get("/stations/{stationId}", s.handleGetStation)
 	r.Get("/subsystems", s.handleSubsystems)
+	r.Get("/area-restrictions/{restrictionId}", s.handleGetRestriction)
+	r.Get("/area-restrictions", s.handleListRestrictions)
 	r.Group(func(r chi.Router) {
 		r.Use(s.decideAfterCatchUp)
 		if s.Idempotency != nil {
@@ -57,6 +73,8 @@ func NewRouter(s *Server, logger *slog.Logger) http.Handler {
 		r.Post("/transport-requests", s.handleRequestTransport)
 		r.Post("/transport-requests/{transportRequestId}/cancellation", s.handleCancel)
 		r.Post("/container-tracks/{containerId}/clarification-resolution", s.handleResolve)
+		r.Post("/area-restrictions", s.handleRequestRestriction)
+		r.Post("/area-restrictions/{restrictionId}/lifting", s.handleLiftRestriction)
 	})
 	return r
 }

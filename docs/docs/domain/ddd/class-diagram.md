@@ -69,12 +69,30 @@ classDiagram
     Kind
     Code
   }
+  class AreaRestriction {
+    RestrictionID
+    Area
+    Status
+    Stalled
+    Close
+    Reopen
+    Lift()
+    BoundClosed()
+    BoundReopened()
+  }
+  class Area {
+    Name
+    LocationCodes
+    Amr
+  }
   Record --> Order : ACCEPTED names
   Order "1" *-- "many" Leg
   Leg --> Place : From, To
   Track --> Order : active order
   Queue --> Order : entries
   Layout "1" o-- "many" Place
+  Layout "1" o-- "many" Area
+  AreaRestriction --> Area : restricts
 ```
 
 `routing.Plan` turns two places into `LegPlan`s; `capacity.Snapshot` is one subsystem's or station's capacity.

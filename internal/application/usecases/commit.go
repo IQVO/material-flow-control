@@ -76,7 +76,7 @@ func (f *flow) saveAggregates() error {
 		}
 		f.caps = append(f.caps, capacity.Station(id, q.BufferLimit(), q.Occupied(), len(q.Waiting()), f.now))
 	}
-	return nil
+	return f.saveRestrictions()
 }
 
 // saveCapacities saves every snapshot and appends a SubsystemCapacityChanged to events for each that changed.

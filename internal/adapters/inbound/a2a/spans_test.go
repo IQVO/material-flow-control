@@ -33,11 +33,11 @@ func spanAttrs(s sdktrace.ReadOnlySpan) map[attribute.Key]string {
 func TestEverySkillRunIsOneSpanWithTheAuthority(t *testing.T) {
 	sr := recordSpans(t)
 	client := agent(t, fakeReads{})
-	send(t, client, skill("station_queue", map[string]any{"stationId": "ST1"}))
-	send(t, client, skill("station_queue", map[string]any{"stationId": "ST9"}))
+	send(t, client, skill("capacity_and_queues", map[string]any{"view": "station_queue", "stationId": "ST1"}))
+	send(t, client, skill("capacity_and_queues", map[string]any{"view": "station_queue", "stationId": "ST9"}))
 	var skills []sdktrace.ReadOnlySpan
 	for _, s := range sr.Ended() {
-		if s.Name() == "a2a.skill station_queue" {
+		if s.Name() == "a2a.skill capacity_and_queues" {
 			skills = append(skills, s)
 		}
 	}
@@ -46,7 +46,7 @@ func TestEverySkillRunIsOneSpanWithTheAuthority(t *testing.T) {
 	}
 	for _, s := range skills {
 		a := spanAttrs(s)
-		if a["gen_ai.operation.name"] != "execute_tool" || a["gen_ai.tool.name"] != "station_queue" || a["a2a.skill"] != "station_queue" ||
+		if a["gen_ai.operation.name"] != "execute_tool" || a["gen_ai.tool.name"] != "capacity_and_queues" || a["a2a.skill"] != "capacity_and_queues" ||
 			a["warehouse.authority"] != "L1" {
 			t.Errorf("attributes = %v", a)
 		}

@@ -47,3 +47,23 @@ func TestRetryDoneFailedAndExpiry(t *testing.T) {
 		t.Fatalf("failed = %+v", f)
 	}
 }
+
+func TestDeferPostponesWithoutACallAndRenewsTheRetryWindow(t *testing.T) {
+	c := command.New("c1", "to-1", "to-1.1.1", command.RequestLeg, t0, 10*time.Second).Retry(t0, time.Second, 30*time.Second, "boom")
+	now := t0.Add(time.Minute) // the original window is long over
+	if !c.Expired(now) {
+		t.Fatal("precondition: the original deadline has passed")
+	}
+	d := c.Defer(now, 5*time.Second, 300*time.Second, "held")
+	want := c
+	want.NextAttemptAt, want.Deadline, want.LastError = now.Add(5*time.Second), now.Add(300*time.Second), "held"
+	if d != want {
+		t.Fatalf("deferred = %+v, want %+v", d, want)
+	}
+	if d.Attempts != 1 || d.Status != command.StatusPending {
+		t.Fatalf("a deferral is no call and no end: %+v", d)
+	}
+	if d.Expired(now) || d.Expired(now.Add(299*time.Second)) || !d.Expired(now.Add(300*time.Second)) {
+		t.Fatal("the window starts again at now")
+	}
+}

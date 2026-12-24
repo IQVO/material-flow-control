@@ -27,7 +27,7 @@ func TestAnEmptyLayoutIsRefusedAsEmpty(t *testing.T) {
 func TestEveryLoadLayoutErrorNamesTheFile(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range map[string]string{"empty": "", "malformed": "siteId: [\n", "unknown key": "siteId: WH1\nbogus: 1\n",
-		"invalid": "siteId: WH1\n"} {
+		"invalid": "siteId: WH1\n", "invalid area": strings.Replace(areaLayout, "name: RACK_FACE", "name:", 1)} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".yaml")
 			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {

@@ -10,10 +10,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	inboundmcp "github.com/IQVO/material-flow-control/internal/adapters/inbound/mcp"
+	"github.com/IQVO/material-flow-control/internal/application/usecases"
+	layoutconfig "github.com/IQVO/material-flow-control/internal/config"
 )
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -23,7 +26,7 @@ func env(m map[string]string) func(string) string { return func(k string) string
 // newTestServer serves the real MCP server behind the real router; listing tools needs no reads.
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(newRouter(inboundmcp.Handler(inboundmcp.NewServer(inboundmcp.Deps{})), quiet(), "material-flow-control-mcp"))
+	srv := httptest.NewServer(newRouter(inboundmcp.Handler(mustServer(t, inboundmcp.Deps{Writes: (*usecases.Service)(nil)})), quiet(), "material-flow-control-mcp"))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -40,9 +43,12 @@ func TestHealthzIsOpen(t *testing.T) {
 	}
 }
 
-// Both mount points speak Streamable HTTP without credentials, and every tool is read-only.
-func TestRootAndMCPPathsServeTheReadOnlyTools(t *testing.T) {
+// Both mount points speak Streamable HTTP without credentials: the five read tools are read-only and L1, and the two
+// restriction tools are the only ones that are not.
+func TestRootAndMCPPathsServeTheSevenTools(t *testing.T) {
 	srv := newTestServer(t)
+	want := []string{"get_container_track", "get_station", "get_transport", "lift_area_restriction", "list_equipment_units",
+		"list_subsystems", "request_area_restriction"}
 	for _, path := range []string{"/", "/mcp"} {
 		session, err := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil).
 			Connect(context.Background(), &sdk.StreamableClientTransport{Endpoint: srv.URL + path}, nil)
@@ -50,13 +56,20 @@ func TestRootAndMCPPathsServeTheReadOnlyTools(t *testing.T) {
 			t.Fatalf("connect %s: %v", path, err)
 		}
 		tools, err := session.ListTools(context.Background(), nil)
-		if err != nil || len(tools.Tools) != 5 {
-			t.Fatalf("%s: tools = %v (%v), want 5", path, tools, err)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
 		}
+		var names []string
 		for _, tool := range tools.Tools {
-			if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
-				t.Errorf("%s: tool %s is not read-only", path, tool.Name)
+			names = append(names, tool.Name)
+			level, _ := tool.Meta["com.warehouse/authority"].(string)
+			isWrite := tool.Name == "request_area_restriction" || tool.Name == "lift_area_restriction"
+			if isWrite != (level == "L3") || isWrite == tool.Annotations.ReadOnlyHint {
+				t.Errorf("%s: tool %s has authority %q and readOnlyHint %v", path, tool.Name, level, tool.Annotations.ReadOnlyHint)
 			}
+		}
+		if strings.Join(names, ",") != strings.Join(want, ",") {
+			t.Fatalf("%s: tools = %v, want %v", path, names, want)
 		}
 		_ = session.Close()
 	}
@@ -134,9 +147,51 @@ func TestABootErrorIsOneJSONLineAndExitCodeOne(t *testing.T) {
 	}
 }
 
-func TestBuildReadsRefusesAMissingLayoutFile(t *testing.T) {
-	if _, _, err := buildReads(context.Background(), config{LayoutFile: "/does/not/exist.yaml", DatabaseURL: "postgres://x"}); err == nil {
-		t.Fatal("a missing layout file must fail boot")
+func mustServer(t *testing.T, deps inboundmcp.Deps) *sdk.Server {
+	t.Helper()
+	server, err := inboundmcp.NewServer(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server
+}
+
+func TestAMissingLayoutFileFailsBootBeforeAnyPoolIsOpened(t *testing.T) {
+	// the database is not reachable either, but the layout is read first, so the error is the layout's
+	if _, err := prepare(config{LayoutFile: "/does/not/exist.yaml", MigrationsURL: "postgres://127.0.0.1:1/mfc?connect_timeout=2"}); err == nil ||
+		strings.Contains(err.Error(), "migrations") || !strings.Contains(err.Error(), "exist.yaml") {
+		t.Fatalf("a missing layout file must fail boot naming the file, got %v", err)
+	}
+	if _, _, err := buildHandler(context.Background(), config{LayoutFile: "/does/not/exist.yaml", DatabaseURL: "postgres://x"}); err == nil {
+		t.Fatal("a missing layout file must fail the handler")
+	}
+}
+
+func TestAServerWithoutItsWriteSeamIsAnErrorNamingWrites(t *testing.T) {
+	if h, err := newHandler(nil, nil); err == nil || h != nil || !strings.Contains(err.Error(), "Writes") {
+		t.Fatalf("newHandler(nil, nil) = %v, %v; want an error naming Writes", h, err)
+	}
+	if h, err := newHandler(nil, (*usecases.Service)(nil)); err != nil || h == nil {
+		t.Fatalf("newHandler with a write seam = %v, %v", h, err)
+	}
+	if server, err := inboundmcp.NewServer(inboundmcp.Deps{}); err == nil || server != nil || !strings.Contains(err.Error(), "Writes") {
+		t.Fatalf("NewServer(Deps{}) = %v, %v; want an error naming Writes", server, err)
+	}
+}
+
+// An unreachable database is an error at boot, never a panic and never a server whose approved calls would fail later.
+func TestBuildWritesWithAnUnreachableDatabaseIsAnError(t *testing.T) {
+	l, err := layoutconfig.LoadLayout("../../config/flow-layout.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for name, dsn := range map[string]string{"nothing listens": "postgres://127.0.0.1:1/mfc?connect_timeout=2", "not a DSN": "://"} {
+		svc, closeWrites, err := buildWrites(ctx, config{DatabaseURL: dsn}, l)
+		if err == nil || svc != nil || closeWrites != nil || !strings.Contains(err.Error(), "write pool") {
+			t.Errorf("%s: buildWrites = %v, %v, %v; want an error naming the write pool", name, svc, closeWrites != nil, err)
+		}
 	}
 }
 
@@ -158,5 +213,12 @@ func TestNewLoggerLevels(t *testing.T) {
 		if !l.Enabled(context.Background(), want) || (want > slog.LevelDebug && l.Enabled(context.Background(), want-1)) {
 			t.Errorf("newLogger(%q): %v is not the minimum level", level, want)
 		}
+	}
+}
+
+func TestAMigrationThatCannotRunFailsBootAndSaysSo(t *testing.T) {
+	_, err := prepare(config{LayoutFile: "../../config/flow-layout.example.yaml", MigrationsURL: "postgres://127.0.0.1:1/mfc?connect_timeout=2"})
+	if err == nil || !strings.HasPrefix(err.Error(), "migrations: ") {
+		t.Fatalf("prepare = %v, want an error that starts with migrations:", err)
 	}
 }

@@ -37,7 +37,8 @@ func TestEveryPostWeSendDeclaresTheIdempotencyKeyHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	longest := longestCommandKey()
-	for _, path := range []string{"/fleets/{fleetId}/legs", "/fleets/{fleetId}/legs/{legId}/cancellation"} {
+	for _, path := range []string{"/fleets/{fleetId}/legs", "/fleets/{fleetId}/legs/{legId}/cancellation",
+		"/fleets/{fleetId}/area-closures", "/fleets/{fleetId}/area-closures/{closureId}/reopening"} {
 		param := idempotencyParam(t, doc, path)
 		if param["in"] != "header" || param["required"] != true {
 			t.Fatalf("POST %s: Idempotency-Key = %v, want a required header", path, param)

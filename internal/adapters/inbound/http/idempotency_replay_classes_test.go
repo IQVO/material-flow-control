@@ -540,7 +540,7 @@ func newFixtureWith(t *testing.T, w fixtureWiring) *fixture {
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
 	f.svc, err = usecases.NewService(l, usecases.DefaultConfig(), usecases.Deps{UoW: uow, Lock: lock,
 		Requests: memory.NewRequests(s), Orders: f.orders, Tracks: f.tracks, Stations: memory.NewStations(s),
-		Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s), Commands: memory.NewCommands(s), Inbox: memory.NewInbox(s),
+		Capacities: memory.NewCapacities(s), Units: memory.NewUnits(s), Commands: memory.NewCommands(s), Restrictions: memory.NewRestrictions(s), Inbox: memory.NewInbox(s),
 		Sink: f.events, Asrs: memory.NewAsrs(), Amr: memory.NewAmr(), Clock: f.clock, IDs: memory.NewIDs("to"),
 		Metrics: &memory.Metrics{}, Kick: &memory.Kicker{}, Log: discard})
 	if err != nil {

@@ -43,8 +43,25 @@ func processDefaultsDiffer(c config) bool {
 
 func tunableDefaultsDiffer(c config) bool {
 	return c.UseCases.LegRetryLimit != 2 || c.UseCases.LegRequestDeadline != 300*time.Second || c.UseCases.LegTimeout != 900*time.Second ||
+		c.UseCases.AreaCommandRetry != 5*time.Second || c.UseCases.AreaCloseDeadline != 60*time.Second ||
 		c.SubsystemTimeout != 5*time.Second || c.DispatchPoll != 200*time.Millisecond || c.TickInterval != time.Second ||
 		c.ServiceName != "material-flow-control" || c.OTLPEndpoint != ""
+}
+
+func TestTheAreaTunablesAreReadInSeconds(t *testing.T) {
+	m := full()
+	m["AREA_COMMAND_RETRY_SECONDS"], m["AREA_CLOSE_DEADLINE_SECONDS"] = "7", "90"
+	c, err := loadConfig(env(m))
+	if err != nil || c.UseCases.AreaCommandRetry != 7*time.Second || c.UseCases.AreaCloseDeadline != 90*time.Second {
+		t.Fatalf("config = %+v %v", c.UseCases, err)
+	}
+	for _, name := range []string{"AREA_COMMAND_RETRY_SECONDS", "AREA_CLOSE_DEADLINE_SECONDS"} {
+		m = full()
+		m[name] = "soon"
+		if _, err := loadConfig(env(m)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s=soon: err = %v", name, err)
+		}
+	}
 }
 
 func TestANonNumericTunableIsABootError(t *testing.T) {
@@ -64,7 +81,7 @@ func TestANonNumericTunableIsABootError(t *testing.T) {
 // panics on 0; an http.Client Timeout of 0 means no timeout; a 0 leg timeout fails every leg).
 func TestAZeroIntervalOrTimeoutIsABootError(t *testing.T) {
 	for _, name := range []string{"OUTBOX_INTERVAL_MS", "SUBSYSTEM_TIMEOUT_MS", "DISPATCH_POLL_MS", "TICK_INTERVAL_MS",
-		"LEG_REQUEST_DEADLINE_SECONDS", "LEG_TIMEOUT_SECONDS", "OUTBOX_BATCH"} {
+		"LEG_REQUEST_DEADLINE_SECONDS", "LEG_TIMEOUT_SECONDS", "AREA_COMMAND_RETRY_SECONDS", "AREA_CLOSE_DEADLINE_SECONDS", "OUTBOX_BATCH"} {
 		m := full()
 		m[name] = "0"
 		if _, err := loadConfig(env(m)); err == nil || !strings.Contains(err.Error(), name) {
@@ -94,6 +111,45 @@ func TestAnEmptyEnvironmentNamesEveryMandatoryVariableAtOnce(t *testing.T) {
 	for _, name := range []string{"DATABASE_URL", "KAFKA_BROKERS", "ASRS_CONTROL_URL", "AMR_FLEET_CONTROL_URL", "MFC_LAYOUT_FILE"} {
 		if err == nil || !strings.Contains(err.Error(), name) {
 			t.Fatalf("err = %v, want it to name %s", err, name)
+		}
+	}
+}
+
+// A close that never got its answer is judged at AREA_CLOSE_DEADLINE_SECONDS: by then every call that was sent has
+// ended, which holds only while a call (SUBSYSTEM_TIMEOUT_MS) is shorter than the deadline.
+func TestTheCloseDeadlineMustBeLongerThanTheSubsystemTimeout(t *testing.T) {
+	for _, c := range []struct {
+		timeoutMS, deadlineS string
+		ok                   bool
+	}{
+		{"59999", "60", true},
+		{"60000", "60", false},
+		{"60001", "60", false},
+		{"60000", "61", true},
+		{"120000", "60", false},
+		{"5000", "60", true},
+	} {
+		m := full()
+		m["SUBSYSTEM_TIMEOUT_MS"], m["AREA_CLOSE_DEADLINE_SECONDS"] = c.timeoutMS, c.deadlineS
+		_, err := loadConfig(env(m))
+		if c.ok != (err == nil) {
+			t.Errorf("timeout %s ms, deadline %s s: err = %v, want ok %v", c.timeoutMS, c.deadlineS, err, c.ok)
+		}
+		want := "AREA_CLOSE_DEADLINE_SECONDS (" + c.deadlineS + " s) must be longer than SUBSYSTEM_TIMEOUT_MS (" + c.timeoutMS + " ms)"
+		if !c.ok && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("timeout %s ms, deadline %s s: err = %v, want it to say %q", c.timeoutMS, c.deadlineS, err, want)
+		}
+	}
+}
+
+// The check reads the two variables: a malformed one is reported as itself, and not as a comparison with its zero.
+func TestAMalformedTimeoutOrDeadlineIsReportedAloneAndNotAsAComparison(t *testing.T) {
+	for _, name := range []string{"SUBSYSTEM_TIMEOUT_MS", "AREA_CLOSE_DEADLINE_SECONDS"} {
+		m := full()
+		m[name] = "soon"
+		_, err := loadConfig(env(m))
+		if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "must be longer than") {
+			t.Errorf("%s=soon: err = %v", name, err)
 		}
 	}
 }

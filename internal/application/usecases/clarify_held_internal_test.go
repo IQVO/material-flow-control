@@ -27,7 +27,7 @@ func TestClarifyOnAHeldContainerBuildsNoSecondInternalOrder(t *testing.T) {
 	tracks, orders := memory.NewTracks(st), memory.NewOrders(st)
 	s, err := NewService(l, DefaultConfig(), Deps{UoW: memory.NewUnitOfWork(st), Lock: memory.FlowLock{}, Requests: memory.NewRequests(st),
 		Orders: orders, Tracks: tracks, Stations: memory.NewStations(st), Capacities: memory.NewCapacities(st),
-		Units: memory.NewUnits(st), Commands: memory.NewCommands(st), Inbox: memory.NewInbox(st), Sink: memory.NewEvents(st),
+		Units: memory.NewUnits(st), Commands: memory.NewCommands(st), Restrictions: memory.NewRestrictions(st), Inbox: memory.NewInbox(st), Sink: memory.NewEvents(st),
 		Clock: memory.NewClock(t0), IDs: ids, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)

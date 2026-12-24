@@ -60,7 +60,7 @@ func TestTheAgentCardIsServedAtTheWellKnownPathWithoutAuth(t *testing.T) {
 		var card a2a.AgentCard
 		err = json.NewDecoder(resp.Body).Decode(&card)
 		_ = resp.Body.Close()
-		if err != nil || resp.StatusCode != http.StatusOK || card.Name != "material-flow-control" || len(card.Skills) != 5 ||
+		if err != nil || resp.StatusCode != http.StatusOK || card.Name != "material-flow-control" || len(card.Skills) != 2 ||
 			card.SupportedInterfaces[0].URL != testAgentURL || card.SecuritySchemes != nil || card.Version != "test" {
 			t.Fatalf("card (Authorization=%q) = %d %+v (%v)", auth, resp.StatusCode, card, err)
 		}

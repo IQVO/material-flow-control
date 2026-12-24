@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"sort"
 	"strings"
@@ -98,13 +99,20 @@ func skill(name string, args map[string]any) *a2a.Part {
 	return a2a.NewDataPart(map[string]any{"skill": name, "arguments": args})
 }
 
+// viewOf is the view argument of a data-part skill request built by skill().
+func viewOf(p *a2a.Part) string {
+	args, _ := p.Content.(a2a.Data).Value.(map[string]any)["arguments"].(map[string]any)
+	v, _ := args["view"].(string)
+	return v
+}
+
 func problemCode(env map[string]any) string {
 	p, _ := env["problem"].(map[string]any)
 	s, _ := p["code"].(string)
 	return s
 }
 
-func TestTheCardOffersExactlyTheFiveReadSkillsAtL1(t *testing.T) {
+func TestTheCardOffersExactlyTheTwoReadSkillsAtL1(t *testing.T) {
 	card := Card(Config{AgentURL: "http://material-flow-control-a2a:8093/", Version: "v1"})
 	if card.Name != "material-flow-control" || card.Capabilities.Streaming || card.SecuritySchemes != nil ||
 		len(card.SupportedInterfaces) != 1 || card.SupportedInterfaces[0].URL != "http://material-flow-control-a2a:8093/" ||
@@ -118,17 +126,20 @@ func TestTheCardOffersExactlyTheFiveReadSkillsAtL1(t *testing.T) {
 			t.Errorf("skill %s tags %v, want read and authority:L1", s.ID, s.Tags)
 		}
 	}
+	if len(card.Skills) > 2 {
+		t.Fatalf("%d skills: the fleet rule allows at most two per context (ADR 0012)", len(card.Skills))
+	}
 	sort.Strings(ids)
-	if got := strings.Join(ids, ","); got != "container_position,equipment_units,station_queue,subsystem_capacity,transport_status" {
+	if got := strings.Join(ids, ","); got != "capacity_and_queues,track_movement" {
 		t.Fatalf("skills = %s", got)
 	}
 }
 
 func TestTransportStatusAnswersTheLegsWithTheRobot(t *testing.T) {
-	env, text := send(t, agent(t, fakeReads{}), skill("transport_status", map[string]any{"transportRequestId": "task-1.1"}))
+	env, text := send(t, agent(t, fakeReads{}), skill("track_movement", map[string]any{"view": "transport", "transportRequestId": "task-1.1"}))
 	data, _ := env["data"].(map[string]any)
 	legs, _ := data["legs"].([]any)
-	if env["skill"] != "transport_status" || env["problem"] != nil || len(legs) != 2 || legs[1].(map[string]any)["robot"] != "EMU/R1" ||
+	if env["skill"] != "track_movement" || env["problem"] != nil || len(legs) != 2 || legs[1].(map[string]any)["robot"] != "EMU/R1" ||
 		legs[1].(map[string]any)["subsystem_ref"] != "leg-3" || data["status"] != "IN_PROGRESS" {
 		t.Fatalf("envelope = %v", env)
 	}
@@ -138,8 +149,8 @@ func TestTransportStatusAnswersTheLegsWithTheRobot(t *testing.T) {
 }
 
 func TestAnUnknownStationIsAStationNotFoundProblemWithoutData(t *testing.T) {
-	env, text := send(t, agent(t, fakeReads{}), skill("station_queue", map[string]any{"stationId": "ST9"}))
-	if problemCode(env) != "station-not-found" || env["data"] != nil || env["skill"] != "station_queue" {
+	env, text := send(t, agent(t, fakeReads{}), skill("capacity_and_queues", map[string]any{"view": "station_queue", "stationId": "ST9"}))
+	if problemCode(env) != "station-not-found" || env["data"] != nil || env["skill"] != "capacity_and_queues" {
 		t.Fatalf("envelope = %v", env)
 	}
 	p := env["problem"].(map[string]any)
@@ -157,36 +168,36 @@ func TestAnUnknownSkillIsAnUnknownSkillProblem(t *testing.T) {
 }
 
 func TestAnUnknownArgumentIsAnInvalidArgumentProblem(t *testing.T) {
-	part := a2a.NewDataPart(map[string]any{"skill": "transport_status", "arguments": map[string]any{"transportRequestId": "x", "extra": 1}})
+	part := a2a.NewDataPart(map[string]any{"skill": "track_movement", "arguments": map[string]any{"view": "transport", "transportRequestId": "x", "extra": 1}})
 	env, _ := send(t, agent(t, fakeReads{}), part)
 	if problemCode(env) != "invalid-argument" || env["data"] != nil {
 		t.Fatalf("envelope = %v", env)
 	}
 }
 
-func TestTheOtherSkillsAnswerTheMCPPayloadShapes(t *testing.T) {
+func TestTheViewsAnswerTheMCPPayloadShapes(t *testing.T) {
 	client := agent(t, fakeReads{})
 	for name, c := range map[string]struct {
 		part     *a2a.Part
 		data     string
 		wantText string
 	}{
-		"container_position": {skill("container_position", map[string]any{"containerId": "TOTE-1"}),
+		"track_movement/container": {skill("track_movement", map[string]any{"view": "container", "containerId": "TOTE-1"}),
 			`{"container_id":"TOTE-1","moves":0,"position":{"code":"AMR1","kind":"ON_ROBOT","robot":"EMU/R1"},"updated_at":"2026-11-20T08:00:00Z"}`,
 			"TOTE-1: ON_ROBOT AMR1 (robot EMU/R1)"},
-		"station_queue": {skill("station_queue", map[string]any{"stationId": "ST1"}),
+		"capacity_and_queues/station_queue": {skill("capacity_and_queues", map[string]any{"view": "station_queue", "stationId": "ST1"}),
 			`{"buffer_limit":2,"occupants":[],"occupied":0,"station_id":"ST1","waiting":[]}`, "ST1: 0/2 occupied, 0 waiting"},
-		"subsystem_capacity": {skill("subsystem_capacity", nil),
+		"capacity_and_queues/subsystem_capacity": {skill("capacity_and_queues", map[string]any{"view": "subsystem_capacity"}),
 			`{"subsystems":[{"capacity_per_hour":60,"measured_at":"2026-11-20T08:00:00Z","open_work":2,"queue_depth":0,"status":"DEGRADED",` +
 				`"subsystem_id":"AMR1","subsystem_kind":"AMR_FLEET","units_available":2,"units_total":3}]}`,
 			"1 subsystem(s): AMR_FLEET/AMR1 DEGRADED 2/3"},
-		"equipment_units": {skill("equipment_units", map[string]any{"asrsId": "ASRS1"}),
+		"capacity_and_queues/asrs_units": {skill("capacity_and_queues", map[string]any{"view": "asrs_units", "asrsId": "ASRS1"}),
 			`{"asrs_id":"ASRS1","units":[{"aisle":1,"changed_at":"2026-11-20T08:00:00Z","state":"HELD","unit_id":"A1"}]}`,
 			"ASRS1: 1 unit(s): A1 HELD"},
 	} {
 		env, text := send(t, client, c.part)
 		raw, _ := json.Marshal(env["data"])
-		if env["skill"] != name || string(raw) != c.data || text != c.wantText {
+		if name != fmt.Sprint(env["skill"])+"/"+viewOf(c.part) || string(raw) != c.data || text != c.wantText {
 			t.Errorf("%s: data %s summary %q", name, raw, text)
 		}
 	}
@@ -198,15 +209,22 @@ func TestRequestShapeProblemsAreAnsweredInBand(t *testing.T) {
 		part *a2a.Part
 		want string
 	}{
-		"missing argument":      {skill("container_position", map[string]any{}), "invalid-argument"},
-		"blank argument":        {skill("equipment_units", map[string]any{"asrsId": "  "}), "invalid-argument"},
-		"argument on no-args":   {skill("subsystem_capacity", map[string]any{"kind": "ASRS"}), "invalid-argument"},
-		"station arguments":     {skill("station_queue", map[string]any{"stationId": 7}), "invalid-argument"},
-		"unknown transport":     {skill("transport_status", map[string]any{"transportRequestId": "nope"}), "transport-request-not-found"},
+		"missing view":          {skill("track_movement", map[string]any{"containerId": "TOTE-1"}), "invalid-argument"},
+		"unknown view":          {skill("track_movement", map[string]any{"view": "station"}), "invalid-argument"},
+		"case-folded view":      {skill("capacity_and_queues", map[string]any{"view": "Station_Queue", "stationId": "ST1"}), "invalid-argument"},
+		"missing argument":      {skill("track_movement", map[string]any{"view": "container"}), "invalid-argument"},
+		"blank argument":        {skill("capacity_and_queues", map[string]any{"view": "asrs_units", "asrsId": "  "}), "invalid-argument"},
+		"another view's id":     {skill("track_movement", map[string]any{"view": "container", "transportRequestId": "task-1.1"}), "invalid-argument"},
+		"another skill's view":  {skill("track_movement", map[string]any{"view": "station_queue", "stationId": "ST1"}), "invalid-argument"},
+		"argument on no-args":   {skill("capacity_and_queues", map[string]any{"view": "subsystem_capacity", "kind": "ASRS"}), "invalid-argument"},
+		"id on no-args view":    {skill("capacity_and_queues", map[string]any{"view": "subsystem_capacity", "stationId": "ST1"}), "invalid-argument"},
+		"station arguments":     {skill("capacity_and_queues", map[string]any{"view": "station_queue", "stationId": 7}), "invalid-argument"},
+		"unknown transport":     {skill("track_movement", map[string]any{"view": "transport", "transportRequestId": "nope"}), "transport-request-not-found"},
+		"a retired skill id":    {skill("station_queue", map[string]any{"stationId": "ST1"}), "unknown-skill"},
 		"no skill":              {a2a.NewDataPart(map[string]any{"arguments": map[string]any{}}), "malformed-skill-request"},
 		"not JSON":              {a2a.NewTextPart("where is my container?"), "malformed-skill-request"},
-		"unknown request key":   {a2a.NewDataPart(map[string]any{"skill": "station_queue", "args": map[string]any{}}), "malformed-skill-request"},
-		"trailing data in text": {a2a.NewTextPart(`{"skill":"station_queue"} {}`), "malformed-skill-request"},
+		"unknown request key":   {a2a.NewDataPart(map[string]any{"skill": "capacity_and_queues", "args": map[string]any{}}), "malformed-skill-request"},
+		"trailing data in text": {a2a.NewTextPart(`{"skill":"capacity_and_queues"} {}`), "malformed-skill-request"},
 		"a file part":           {a2a.NewFileURLPart("https://x/y", "text/plain"), "malformed-skill-request"},
 	} {
 		if env, _ := send(t, client, c.part); problemCode(env) != c.want || env["data"] != nil {
@@ -216,8 +234,8 @@ func TestRequestShapeProblemsAreAnsweredInBand(t *testing.T) {
 }
 
 func TestATextPartCarriesTheSameRequest(t *testing.T) {
-	env, _ := send(t, agent(t, fakeReads{}), a2a.NewTextPart(`{"skill":"station_queue","arguments":{"stationId":"ST1"}}`))
-	if env["data"] == nil || env["skill"] != "station_queue" {
+	env, _ := send(t, agent(t, fakeReads{}), a2a.NewTextPart(`{"skill":"capacity_and_queues","arguments":{"view":"station_queue","stationId":"ST1"}}`))
+	if env["data"] == nil || env["skill"] != "capacity_and_queues" {
 		t.Fatalf("a text part holding the skill JSON must be answered: %v", env)
 	}
 }
@@ -254,13 +272,19 @@ func (failingReads) EquipmentUnits(context.Context, string) ([]facts.EquipmentSt
 
 func TestAnInfrastructureErrorIsAGenericProblemThatLeaksNothing(t *testing.T) {
 	client := agent(t, failingReads{})
-	for name, args := range map[string]map[string]any{
-		"transport_status": {"transportRequestId": "task-1.1"}, "container_position": {"containerId": "TOTE-1"},
-		"station_queue": {"stationId": "ST1"}, "subsystem_capacity": {}, "equipment_units": {"asrsId": "ASRS1"},
+	for _, c := range []struct {
+		skill string
+		args  map[string]any
+	}{
+		{"track_movement", map[string]any{"view": "transport", "transportRequestId": "task-1.1"}},
+		{"track_movement", map[string]any{"view": "container", "containerId": "TOTE-1"}},
+		{"capacity_and_queues", map[string]any{"view": "station_queue", "stationId": "ST1"}},
+		{"capacity_and_queues", map[string]any{"view": "subsystem_capacity"}},
+		{"capacity_and_queues", map[string]any{"view": "asrs_units", "asrsId": "ASRS1"}},
 	} {
-		assertInternalError(t, client, name, args)
+		assertInternalError(t, client, c.skill, c.args)
 	}
-	assertInternalError(t, agent(t, failingReads{orderOnly: true}), "transport_status", map[string]any{"transportRequestId": "task-1.1"})
+	assertInternalError(t, agent(t, failingReads{orderOnly: true}), "track_movement", map[string]any{"view": "transport", "transportRequestId": "task-1.1"})
 }
 
 func assertInternalError(t *testing.T, client *a2aclient.Client, name string, args map[string]any) {
@@ -281,7 +305,7 @@ func (rejectedReads) Transport(_ context.Context, id string) (usecases.Transport
 }
 
 func TestARejectedTransportHasNoLegsAndAsksForNoOrder(t *testing.T) {
-	env, text := send(t, agent(t, rejectedReads{}), skill("transport_status", map[string]any{"transportRequestId": "rq-9"}))
+	env, text := send(t, agent(t, rejectedReads{}), skill("track_movement", map[string]any{"view": "transport", "transportRequestId": "rq-9"}))
 	raw, _ := json.Marshal(env["data"])
 	if string(raw) != `{"container_id":"TOTE-9","legs":[],"legs_done":0,"legs_total":0,"purpose":"","reason":"UNKNOWN_CONTAINER",`+
 		`"retries":0,"status":"REJECTED","transport_request_id":"rq-9"}` || text != "rq-9: REJECTED (UNKNOWN_CONTAINER)" {
