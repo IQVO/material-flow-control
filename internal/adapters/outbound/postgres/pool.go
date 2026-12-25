@@ -7,8 +7,11 @@ package postgres
 import (
 	"context"
 
+	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/IQVO/material-flow-control/internal/adapters/outbound/pgtrace"
 )
 
 // MaxConns is this adapter's per-process connection ceiling.
@@ -21,6 +24,10 @@ const StatementTimeout = "5s"
 // NewPool opens a connection pool against databaseURL with MaxConns and
 // StatementTimeout applied to every connection.
 func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
+	return newPool(ctx, databaseURL)
+}
+
+func newPool(ctx context.Context, databaseURL string, stats ...otelpgx.StatsOption) (*pgxpool.Pool, error) {
 	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, err
@@ -32,5 +39,5 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return err
 	}
 
-	return pgxpool.NewWithConfig(ctx, config)
+	return pgtrace.Instrument(ctx, config, stats...)
 }

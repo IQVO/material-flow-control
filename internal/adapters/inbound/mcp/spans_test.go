@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -63,8 +65,39 @@ func TestEveryToolCallIsOneSpanWithTheAuthority(t *testing.T) {
 	if tools[0].Status().Code != codes.Unset || len(tools[0].Events()) != 0 {
 		t.Errorf("the successful call = %+v %v", tools[0].Status(), tools[0].Events())
 	}
-	if tools[1].Status().Code != codes.Error || tools[1].Status().Description != "station-not-found: station not found" ||
+	if tools[1].Status().Code != codes.Error || tools[1].Status().Description != "station-not-found" ||
 		len(tools[1].Events()) != 1 || tools[1].Events()[0].Name != "exception" {
 		t.Errorf("the failed call = %+v %v", tools[1].Status(), tools[1].Events())
+	}
+}
+
+func TestRefusedCallsAreOneSpanEach(t *testing.T) {
+	sr := recordSpans(t)
+	cs := session(t, Deps{Reads: fakeReads{}})
+	listed, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Tools) != len(toolNames) {
+		t.Fatalf("toolNames has %d entries, the server lists %d", len(toolNames), len(listed.Tools))
+	}
+	for _, tool := range listed.Tools {
+		if !toolNames[tool.Name] {
+			t.Errorf("toolNames misses %s", tool.Name)
+		}
+	}
+	// Arguments outside the schema and an unregistered name never reach a handler.
+	_, _ = cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "get_station", Arguments: map[string]any{"nope": "SECRET"}})
+	_, _ = cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "SECRET-TOOL"})
+	for _, name := range []string{"mcp.tool get_station", "mcp.tool unknown"} {
+		spans := spansNamed(sr, name)
+		if len(spans) != 1 || spans[0].Status().Code != codes.Error {
+			t.Errorf("%s: spans = %d, want one Error span", name, len(spans))
+		}
+	}
+	for _, s := range sr.Ended() {
+		if dump := fmt.Sprint(s.Name(), s.Attributes(), s.Events(), s.Status()); strings.Contains(dump, "SECRET") {
+			t.Errorf("caller text on a span: %s", dump)
+		}
 	}
 }

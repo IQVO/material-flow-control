@@ -244,7 +244,7 @@ func (s *Service) retryOrGiveUp(f *flow, c command.Command, o *transportorder.Or
 			o.CancelRefused(f.now)
 		}
 	default:
-		s.d.Log.ErrorContext(f.ctx, "a pickup confirmation expired: the AS/RS port may stay blocked", "order", sanitizeLog(o.ID()), "leg", sanitizeLog(c.LegRef), "error", sanitizeLog(errText))
+		s.d.Log.ErrorContext(f.ctx, "a pickup confirmation expired: the AS/RS port may stay blocked", "order", sanitizeLog(o.ID()), "leg", sanitizeLog(c.LegRef), "code", sanitizeLog(code))
 	}
 	return c.Failed(f.now, errText), nil
 }
