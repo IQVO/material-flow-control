@@ -22,15 +22,7 @@ import (
 // The service's pool traces its queries, without argument values or error text.
 func TestPoolTracesQueriesWithoutValues(t *testing.T) {
 	ctx := context.Background()
-	container, err := tcpostgres.Run(ctx, "postgres:16-alpine", tcpostgres.BasicWaitStrategies())
-	if err != nil {
-		t.Fatalf("start postgres container: %v", err)
-	}
-	t.Cleanup(func() { _ = testcontainers.TerminateContainer(container) })
-	url, err := container.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
+	url := databaseURL(t)
 	rec := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
 	otel.SetTracerProvider(tp)
@@ -47,8 +39,28 @@ func TestPoolTracesQueriesWithoutValues(t *testing.T) {
 		t.Fatalf("caller's error = %v, want the untouched Postgres error", err)
 	}
 	parent.End()
+	assertRedactedFailure(t, rec.Ended())
+}
+
+func databaseURL(t *testing.T) string {
+	t.Helper()
+	ctx := context.Background()
+	container, err := tcpostgres.Run(ctx, "postgres:16-alpine", tcpostgres.BasicWaitStrategies())
+	if err != nil {
+		t.Fatalf("start postgres container: %v", err)
+	}
+	t.Cleanup(func() { _ = testcontainers.TerminateContainer(container) })
+	url, err := container.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return url
+}
+
+func assertRedactedFailure(t *testing.T, spans []sdktrace.ReadOnlySpan) {
+	t.Helper()
 	failed := false
-	for _, s := range rec.Ended() {
+	for _, s := range spans {
 		dump := fmt.Sprint(s.Name(), s.Attributes(), s.Events(), s.Status())
 		if strings.Contains(dump, "SECRET-VALUE") {
 			t.Fatalf("value on a span: %s", dump)
