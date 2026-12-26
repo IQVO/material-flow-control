@@ -70,12 +70,12 @@ func (c *Client) Do(ctx context.Context, method, path, key string, in, out any) 
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: %s %s: %v", subsystem.ErrUnreachable, method, path, err)
+		return fmt.Errorf("%w: %s %s: %s", subsystem.ErrUnreachable, method, path, errdesc.Text(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
-		return fmt.Errorf("%w: read %s %s: %v", subsystem.ErrUnreachable, method, path, err)
+		return fmt.Errorf("%w: read %s %s: %s", subsystem.ErrUnreachable, method, path, errdesc.Text(err))
 	}
 	switch {
 	case resp.StatusCode >= http.StatusInternalServerError || transient(resp.StatusCode):

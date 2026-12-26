@@ -10,6 +10,7 @@ import (
 	otelchimetric "github.com/riandyrn/otelchi/metric"
 
 	"github.com/IQVO/material-flow-control/internal/adapters/inbound/requestlog"
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
 )
 
@@ -91,7 +92,7 @@ func (s *Server) decideAfterCatchUp(next http.Handler) http.Handler {
 			if err := s.CaughtUp(); err != nil {
 				// carry (Task 26 review): the caller gets a generic detail; the gate's error (topics, lag, a broker
 				// address) goes to the log only.
-				slog.WarnContext(r.Context(), "not ready to decide", "error", logSafe(err.Error()), "path", logSafe(r.URL.Path))
+				slog.WarnContext(r.Context(), "not ready to decide", "error", logSafe(errdesc.Text(err)), "path", logSafe(r.URL.Path))
 				writeProblem(w, r, dependencyUnavailable, catchUpDetail)
 				return
 			}
