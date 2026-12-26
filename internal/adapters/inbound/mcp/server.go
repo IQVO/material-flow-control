@@ -46,6 +46,7 @@ func NewServer(deps Deps) (*mcp.Server, error) {
 	deps.registerAreaTools(server)
 	deps.registerResources(server)
 	deps.registerPrompts(server)
+	server.AddReceivingMiddleware(traceRefusedCalls(toolNames))
 	return server, nil
 }
 

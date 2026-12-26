@@ -23,6 +23,10 @@ func sanitizeForLog(s string) string {
 	return strings.NewReplacer("\n", "", "\r", "").Replace(s)
 }
 
+// IsProbe reports the kubelet's probe paths, excluded from spans, RED metrics
+// and request logs.
+func IsProbe(path string) bool { return path == "/healthz" || path == "/readyz" }
+
 // RequestLogger returns chi middleware that logs each request at Info level
 // (Error for 5xx responses) with method, path, status, duration, response
 // size and the chi request id. It writes through the *Context logger
@@ -31,6 +35,10 @@ func sanitizeForLog(s string) string {
 func RequestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if IsProbe(r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			start := time.Now()
 

@@ -4,9 +4,11 @@ import (
 	"context"
 	"sync"
 
+	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // ruling P4-R17: cmd/mcp and cmd/a2a read through a READ-ONLY pool. PgBouncer's transaction pooling can refuse a
@@ -21,7 +23,9 @@ var readOnlyPools sync.Map
 
 // NewReadOnlyPool opens a pool like NewPool whose every transaction this adapter begins is READ ONLY.
 func NewReadOnlyPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
-	pool, err := NewPool(ctx, databaseURL)
+	// cmd/mcp also opens a writing pool on the same database: the stats need their own name.
+	pool, err := newPool(ctx, databaseURL,
+		otelpgx.WithStatsAttributes(attribute.String("db.client.connection.pool.name", "read-only")))
 	if err != nil {
 		return nil, err
 	}

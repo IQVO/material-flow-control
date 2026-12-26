@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 	"github.com/IQVO/material-flow-control/internal/application/outbox"
 )
 
@@ -71,8 +73,9 @@ func (s *RelaySink) Send(ctx context.Context, msgs ...outbox.Message) error {
 	err := s.writer.WriteMessages(bctx, out...)
 	for _, span := range spans {
 		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, err.Error())
+			desc := errdesc.Text(err)
+			span.RecordError(errors.New(desc))
+			span.SetStatus(codes.Error, desc)
 		}
 		span.End()
 	}

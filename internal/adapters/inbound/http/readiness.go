@@ -8,6 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 )
 
 // Dependency is one thing /readyz needs: Postgres or Kafka (this service has no MQTT link).
@@ -62,7 +64,7 @@ func (g *Readiness) failingDeps(ctx context.Context) []string {
 	var failing []string
 	for _, d := range g.deps {
 		if err := d.Check(cctx); err != nil {
-			slog.WarnContext(ctx, "readiness: dependency is not ready", "dependency", d.Name, "error", logSafe(err.Error()))
+			slog.WarnContext(ctx, "readiness: dependency is not ready", "dependency", d.Name, "error", errdesc.Text(err))
 			failing = append(failing, d.Name)
 		}
 	}

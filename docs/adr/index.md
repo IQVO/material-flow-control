@@ -20,3 +20,4 @@ slug: /
 | [0010](0010-the-l3-restriction-tools.md) | The L3 restriction tools | Accepted |
 | [0011](0011-consumers-wait-for-their-topic-before-joining.md) | Both consumers wait for their topic before joining their group | Accepted |
 | [0012](0012-two-goal-shaped-a2a-skills.md) | Two goal-shaped A2A skills | Accepted |
+| [0013](0013-observability-standard-v2.md) | Observability standard v2 | Accepted |

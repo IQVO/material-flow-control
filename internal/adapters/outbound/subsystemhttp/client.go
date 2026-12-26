@@ -19,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 	"github.com/IQVO/material-flow-control/internal/application/subsystem"
 )
 
@@ -88,7 +89,8 @@ func (c *Client) Do(ctx context.Context, method, path, key string, in, out any) 
 		return nil
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("%w: decode %s %s: %v", subsystem.ErrUnreachable, method, path, err)
+		// The decoder's text quotes the upstream body: describe it instead.
+		return fmt.Errorf("%w: decode %s %s: %s", subsystem.ErrUnreachable, method, path, errdesc.Text(err))
 	}
 	return nil
 }

@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
 	"github.com/IQVO/material-flow-control/internal/domain/transportorder"
 )
@@ -44,6 +45,10 @@ type skillRequest struct {
 func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Event {
 	req, p := parseSkillRequest(ec)
 	if p != nil {
+		// A message no skill could be read from still counts as one failed skill call.
+		_, span := startSkillSpan(ctx, skillUnknown)
+		failSkillSpan(span, p)
+		span.End()
 		return reply(ec, envelope{Problem: p}, p.summary())
 	}
 	// carry (Task 20 review, MCP parity): one "a2a.skill <id>" span per run with the GenAI operation and the
@@ -51,21 +56,27 @@ func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Even
 	// carry (Task 21 review): the span is named by a skill the card OFFERS, or "unknown"; the caller-chosen id
 	// is never recorded on it (no unbounded span names, no attacker text in telemetry).
 	label := spanSkill(req.Skill)
-	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+label, trace.WithAttributes(
-		attribute.String("a2a.skill", label), attribute.String("gen_ai.operation.name", "execute_tool"),
-		attribute.String("gen_ai.tool.name", label), attribute.String("warehouse.authority", authorityL1)))
+	ctx, span := startSkillSpan(ctx, label)
 	defer span.End()
 	dto, p := run(ctx, deps, req)
 	if p != nil {
-		desc := p.Code + ": " + p.Detail
-		if label == skillUnknown {
-			desc = p.Code // the detail quotes the raw id
-		}
-		span.RecordError(errors.New(desc))
-		span.SetStatus(codes.Error, desc)
+		failSkillSpan(span, p)
 		return reply(ec, envelope{Skill: req.Skill, Problem: p}, p.summary())
 	}
 	return reply(ec, envelope{Skill: req.Skill, Data: &dto}, dto.summary)
+}
+
+func startSkillSpan(ctx context.Context, label string) (context.Context, trace.Span) {
+	return otel.Tracer(tracerName).Start(ctx, "a2a.skill "+label, trace.WithAttributes(
+		attribute.String("a2a.skill", label), attribute.String("gen_ai.operation.name", "execute_tool"),
+		attribute.String("gen_ai.tool.name", label), attribute.String("warehouse.authority", authorityL1)))
+}
+
+// failSkillSpan records the problem's code and title only: its detail quotes caller-chosen text.
+func failSkillSpan(span trace.Span, p *problem) {
+	desc := p.Code + ": " + p.Title
+	span.RecordError(errors.New(desc))
+	span.SetStatus(codes.Error, desc)
 }
 
 // skillUnknown labels the span of a skill id the card does not offer.
@@ -208,7 +219,7 @@ func problemFromUseCase(ctx context.Context, err error) *problem {
 			return newProblem(entry.p.Code, entry.p.Title, entry.p.Status, err.Error())
 		}
 	}
-	slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "a2a skill failed", "error", errdesc.Text(err))
 	return newProblem("internal-error", "Internal server error", 500,
 		"the skill failed; see the server logs (trace id in the response metadata)")
 }
