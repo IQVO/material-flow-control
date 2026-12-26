@@ -76,7 +76,7 @@ type keepMarker interface{ keepWrites() }
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	p := problemFor(err)
 	if p == internalProblem {
-		slog.ErrorContext(r.Context(), "request failed", "error", errdesc.Text(err), "method", logSafe(r.Method), "path", logSafe(r.URL.Path))
+		slog.ErrorContext(r.Context(), "request failed", "error", logSafe(errdesc.Text(err)), "method", logSafe(r.Method), "path", logSafe(r.URL.Path))
 		writeProblem(w, r, p, "an unexpected error occurred")
 		return
 	}
