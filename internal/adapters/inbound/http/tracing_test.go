@@ -49,8 +49,8 @@ func TestEveryRequestIsAServerSpanNamedAfterItsRoutePatternAndIsLogged(t *testin
 	}
 }
 
-// The kubelet's /healthz probe fires every few seconds per pod; it must not
-// open a server span (only /healthz -- /readyz stays traced).
+// The kubelet's probes fire every few seconds per pod; they must not open a
+// server span.
 func TestHealthzIsNotAServerSpan(t *testing.T) {
 	prev := otel.GetTracerProvider()
 	rec := tracetest.NewSpanRecorder()
@@ -58,6 +58,7 @@ func TestHealthzIsNotAServerSpan(t *testing.T) {
 	t.Cleanup(func() { otel.SetTracerProvider(prev) })
 	h := ahttp.NewRouter(&ahttp.Server{}, nil)
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if spans := rec.Ended(); len(spans) != 0 {
 		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
 	}

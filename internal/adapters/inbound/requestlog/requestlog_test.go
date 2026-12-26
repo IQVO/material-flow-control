@@ -74,3 +74,14 @@ func TestRequestLogger_StripsLineBreaksFromThePath(t *testing.T) {
 		t.Errorf("path = %q still carries a line break", path)
 	}
 }
+
+func TestProbesAreNotLogged(t *testing.T) {
+	var buf bytes.Buffer
+	h := requestlog.RequestLogger(slog.New(slog.NewJSONHandler(&buf, nil)))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	for _, path := range []string{"/healthz", "/readyz"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("probes were logged: %s", buf.String())
+	}
+}

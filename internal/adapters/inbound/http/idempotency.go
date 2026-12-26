@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 	"github.com/IQVO/material-flow-control/internal/application/idempotency"
 	"github.com/IQVO/material-flow-control/internal/application/ports"
 )
@@ -202,7 +203,7 @@ func (m *Idempotency) finishRefused(w http.ResponseWriter, r *http.Request, key,
 		stored, found, err := m.Store.Lookup(r.Context(), key, m.notBefore())
 		if err != nil {
 			// carry (Task 19 review): a failed re-read is logged; the request's own refusal still goes out.
-			m.Logger.WarnContext(r.Context(), "idempotency: re-read before an unstored refusal failed", "error", logSafe(err.Error()))
+			m.Logger.WarnContext(r.Context(), "idempotency: re-read before an unstored refusal failed", "error", errdesc.Text(err))
 		} else if found {
 			replay(w, r, stored, fp)
 			return
@@ -215,7 +216,7 @@ func (m *Idempotency) finishRefused(w http.ResponseWriter, r *http.Request, key,
 		err = m.Store.Save(r.Context(), rec, m.notBefore())
 	}
 	if err != nil {
-		m.Logger.WarnContext(r.Context(), "idempotency: refusal not stored", "error", logSafe(err.Error()))
+		m.Logger.WarnContext(r.Context(), "idempotency: refusal not stored", "error", errdesc.Text(err))
 		flush(w, out)
 		return
 	}

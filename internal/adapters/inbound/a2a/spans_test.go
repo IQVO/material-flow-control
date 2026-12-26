@@ -54,7 +54,7 @@ func TestEverySkillRunIsOneSpanWithTheAuthority(t *testing.T) {
 	if skills[0].Status().Code != codes.Unset || len(skills[0].Events()) != 0 {
 		t.Errorf("the answered run = %+v %v", skills[0].Status(), skills[0].Events())
 	}
-	if skills[1].Status().Code != codes.Error || skills[1].Status().Description != "station-not-found: station not found" ||
+	if skills[1].Status().Code != codes.Error || skills[1].Status().Description != "station-not-found: Station not found" ||
 		len(skills[1].Events()) != 1 || skills[1].Events()[0].Name != "exception" {
 		t.Errorf("the problem run = %+v %v", skills[1].Status(), skills[1].Events())
 	}

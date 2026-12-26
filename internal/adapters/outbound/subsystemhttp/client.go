@@ -19,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 	"github.com/IQVO/material-flow-control/internal/application/subsystem"
 )
 
@@ -69,12 +70,12 @@ func (c *Client) Do(ctx context.Context, method, path, key string, in, out any) 
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: %s %s: %v", subsystem.ErrUnreachable, method, path, err)
+		return fmt.Errorf("%w: %s %s: %s", subsystem.ErrUnreachable, method, path, errdesc.Text(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
-		return fmt.Errorf("%w: read %s %s: %v", subsystem.ErrUnreachable, method, path, err)
+		return fmt.Errorf("%w: read %s %s: %s", subsystem.ErrUnreachable, method, path, errdesc.Text(err))
 	}
 	switch {
 	case resp.StatusCode >= http.StatusInternalServerError || transient(resp.StatusCode):
@@ -88,7 +89,8 @@ func (c *Client) Do(ctx context.Context, method, path, key string, in, out any) 
 		return nil
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("%w: decode %s %s: %v", subsystem.ErrUnreachable, method, path, err)
+		// The decoder's text quotes the upstream body: describe it instead.
+		return fmt.Errorf("%w: decode %s %s: %s", subsystem.ErrUnreachable, method, path, errdesc.Text(err))
 	}
 	return nil
 }

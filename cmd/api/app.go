@@ -15,6 +15,7 @@ import (
 	kafkago "github.com/segmentio/kafka-go"
 
 	mfchttp "github.com/IQVO/material-flow-control/internal/adapters/inbound/http"
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
 )
 
@@ -114,7 +115,7 @@ func (a *app) startConsumers(ctx context.Context) []chan struct{} {
 		go func() {
 			defer close(stopped[i])
 			if err := c.run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				a.log.ErrorContext(ctx, "consumer stopped", "consumer", c.name, "error", err)
+				a.log.ErrorContext(ctx, "consumer stopped", "consumer", c.name, "error", errdesc.Text(err))
 			}
 		}()
 	}
@@ -129,7 +130,7 @@ func (a *app) closeConsumers(stopped []chan struct{}) *sync.WaitGroup {
 		wg.Go(func() {
 			<-stopped[i]
 			if err := c.close(); err != nil {
-				a.log.Warn("consumer close failed", "consumer", c.name, "error", err)
+				a.log.Warn("consumer close failed", "consumer", c.name, "error", errdesc.Text(err))
 			}
 		})
 	}
@@ -150,7 +151,7 @@ func (a *app) dispatch(ctx context.Context) {
 		for ctx.Err() == nil {
 			n, err := a.svc.DispatchDue(ctx)
 			if err != nil {
-				a.log.WarnContext(ctx, "dispatch failed", "error", err)
+				a.log.WarnContext(ctx, "dispatch failed", "error", errdesc.Text(err))
 				break
 			}
 			if n == 0 {
@@ -189,7 +190,7 @@ func (a *app) tickLoop(ctx context.Context, failure string, tick func(context.Co
 				continue
 			}
 			if _, err := tick(ctx); err != nil {
-				a.log.WarnContext(ctx, failure, "error", err)
+				a.log.WarnContext(ctx, failure, "error", errdesc.Text(err))
 			}
 		}
 	}
@@ -216,7 +217,7 @@ func (a *app) purgeOnce(ctx context.Context) {
 	for _, p := range a.purgers {
 		counts, err := purgeTables(ctx, p, now.Add(-p.keep))
 		if err != nil {
-			a.log.WarnContext(ctx, "purge failed", "table", p.name, "error", err)
+			a.log.WarnContext(ctx, "purge failed", "table", p.name, "error", errdesc.Text(err))
 			continue
 		}
 		for _, table := range slices.Sorted(maps.Keys(counts)) {

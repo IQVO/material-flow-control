@@ -21,6 +21,9 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // DLQSuffix is appended to a consumed topic to name its dead-letter topic
@@ -110,6 +113,23 @@ func newDomainDLQWriter(brokers []string) DeadLetterWriter {
 	}
 }
 
+// dlqCarrier replaces or appends the trace headers of the dead letter being built.
+type dlqCarrier struct {
+	headerCarrier
+	out *[]kafkago.Header
+}
+
+// Set implements propagation.TextMapCarrier. headers is a copy of the source's slice.
+func (c dlqCarrier) Set(key, value string) {
+	for i, h := range *c.out {
+		if h.Key == key {
+			(*c.out)[i].Value = []byte(value)
+			return
+		}
+	}
+	*c.out = append(*c.out, kafkago.Header{Key: key, Value: []byte(value)})
+}
+
 // publishDeadLetter publishes msg (its original key/value/headers, plus
 // x-dlq-source-topic/x-dlq-error/x-dlq-failed-at context) to dlqTopic via
 // w, retrying while the auto-created topic has no leader yet (writeDLQ).
@@ -124,5 +144,17 @@ func publishDeadLetter(ctx context.Context, w DeadLetterWriter, dlqTopic string,
 		kafkago.Header{Key: "x-dlq-error", Value: []byte(cause.Error())},
 		kafkago.Header{Key: "x-dlq-failed-at", Value: []byte(time.Now().UTC().Format(time.RFC3339))},
 	)
-	return writeDLQ(ctx, w, kafkago.Message{Topic: dlqTopic, Key: msg.Key, Value: msg.Value, Headers: headers})
+	// The dead letter is a published message: its own producer span under the failed
+	// consume span, whose context replaces the original traceparent.
+	ctx, span := otel.Tracer(consumerTracerName).Start(ctx, dlqTopic+" publish",
+		trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(semconv.MessagingSystemKafka, semconv.MessagingDestinationName(dlqTopic),
+			semconv.MessagingOperationName("publish")))
+	defer span.End()
+	otel.GetTextMapPropagator().Inject(ctx, dlqCarrier{headerCarrier{headers: headers}, &headers})
+	err := writeDLQ(ctx, w, kafkago.Message{Topic: dlqTopic, Key: msg.Key, Value: msg.Value, Headers: headers})
+	if err != nil {
+		recordError(span, err)
+	}
+	return err
 }

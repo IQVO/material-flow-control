@@ -2,6 +2,8 @@ package outbox
 
 import (
 	"strings"
+
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 )
 
 // Event-derived values (CloudEvent ids, types, subjects, payload fields, decode
@@ -13,10 +15,8 @@ func sanitizeLog(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r", ""), "\n", "")
 }
 
-// sanitizeErr is sanitizeLog for an error's text ("" for a nil error).
+// sanitizeErr is err's telemetry-safe text ("" for a nil error): errors quote
+// payload and row values, so errdesc describes those.
 func sanitizeErr(err error) string {
-	if err == nil {
-		return ""
-	}
-	return sanitizeLog(err.Error())
+	return errdesc.Text(err)
 }

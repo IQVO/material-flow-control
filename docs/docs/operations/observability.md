@@ -8,7 +8,8 @@ description: "OpenTelemetry Tier 1 in all three binaries, the transports-ended c
 # Observability
 
 material-flow-control follows the fleet OpenTelemetry standard
-([ADR 0007](/docs/adr/0007-observability-and-the-read-only-agentic-surfaces)): traces and metrics over OTLP/gRPC to the
+([ADR 0007](/docs/adr/0007-observability-and-the-read-only-agentic-surfaces),
+[ADR 0013](/docs/adr/0013-observability-standard-v2)): traces and metrics over OTLP/gRPC to the
 Collector and JSON logs on stdout carrying the trace id, in `cmd/api`, `cmd/mcp` and `cmd/a2a`. With
 `OTEL_EXPORTER_OTLP_ENDPOINT` empty, telemetry is **off**: nothing is installed and nothing is dialled. Export never
 blocks: an unreachable Collector costs telemetry, not availability. `service.name` defaults to
@@ -18,7 +19,9 @@ blocks: an unreachable Collector costs telemetry, not availability. `service.nam
 
 | Span | Kind | Where |
 | --- | --- | --- |
-| the chi route pattern, e.g. `/transport-requests/{transportRequestId}/cancellation` | server | every REST, MCP and A2A HTTP request (otelchi) |
+| the chi route pattern, e.g. `/transport-requests/{transportRequestId}/cancellation` | server | every REST, MCP and A2A HTTP request (otelchi); `/healthz` and `/readyz` have no span, metric or access line |
+| `<topic>.dlq publish` | producer | every dead letter, under the failed consume span |
+| Postgres query and pool spans | client | every pool (otelpgx); no argument values, errors reduced to the SQLSTATE |
 | `warehouse.asrs-control.events process`, `warehouse.amr-fleet-control.events process` | consumer | every consumed message; continues the producer's `traceparent` header |
 | HTTP client spans | client | every call to asrs-control and amr-fleet-control (otelhttp transport, which injects `traceparent`) |
 | `warehouse.material-flow-control.events publish`, `warehouse.material-flow-control.analytics publish` | producer | every outbox row the relay publishes (`messaging.system=kafka`, `cloudevents.event_type`); continues the trace of the unit of work that wrote the row |
@@ -32,6 +35,7 @@ W3C trace context propagates on REST in and out and on Kafka in and out.
 | Series | Kind | Labels | Use |
 | --- | --- | --- | --- |
 | `http.server.request.duration` | histogram | route, method, status | REST, MCP and A2A RED |
+| `pgxpool.*` | gauges and counters | pool | connection pool statistics (the agents' read-only pool is named `read-only`) |
 | Go runtime (`go.*`, `process.runtime.*`) | gauges | none | goroutines, GC, heap |
 
 ## Tier 2: metrics of cmd/api
@@ -50,7 +54,8 @@ warehouse-infra.
 ## Logs
 
 JSON on stdout through `log/slog`, level from `LOG_LEVEL`. Records written under a span carry `trace_id` and `span_id`.
-Every HTTP request writes one access line with `method`, `path`, `status`, `duration_ms` and `request_id`. Lines worth
+Database, payload-decode and subsystem-refusal errors are
+logged by kind and code only, never with their values. Every non-probe HTTP request writes one access line with `method`, `path`, `status`, `duration_ms` and `request_id`. Lines worth
 alerting on:
 
 | Message | Level | Meaning |

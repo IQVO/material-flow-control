@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/telemetry"
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 )
 
 // telemetryFlushTimeout bounds the final export attempt, so an unreachable Collector cannot
@@ -32,7 +33,7 @@ func startTelemetry(log *slog.Logger, cfg config) (func(), error) {
 		ctx, cancel := context.WithTimeout(context.Background(), telemetryFlushTimeout)
 		defer cancel()
 		if err := shutdown(ctx); err != nil {
-			log.Warn("telemetry flush failed on shutdown", "error", err)
+			log.Warn("telemetry flush failed on shutdown", "error", errdesc.Text(err))
 		}
 	}, nil
 }
@@ -44,7 +45,7 @@ func observeOutbox(log *slog.Logger, m *telemetry.TransportMetrics, read telemet
 		return
 	}
 	if _, err := m.ObserveOutbox(read); err != nil {
-		log.Warn("outbox gauges unavailable", "error", err)
+		log.Warn("outbox gauges unavailable", "error", errdesc.Text(err))
 	}
 }
 

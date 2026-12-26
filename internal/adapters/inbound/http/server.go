@@ -10,6 +10,7 @@ import (
 	otelchimetric "github.com/riandyrn/otelchi/metric"
 
 	"github.com/IQVO/material-flow-control/internal/adapters/inbound/requestlog"
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
 )
 
@@ -39,16 +40,16 @@ func NewRouter(s *Server, logger *slog.Logger) http.Handler {
 	}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
+	// Probe endpoints (/healthz, /readyz) fire every few seconds per pod; excluding them
 	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
 	// traces free of health-check noise.
 	r.Use(otelchi.Middleware(name, otelchi.WithChiRoutes(r),
-		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/healthz" })))
+		otelchi.WithFilter(func(r *http.Request) bool { return !requestlog.IsProbe(r.URL.Path) })))
 	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(name))
 	r.Use(func(next http.Handler) http.Handler {
 		instrumented := requestDuration(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if req.URL.Path == "/healthz" {
+			if requestlog.IsProbe(req.URL.Path) {
 				next.ServeHTTP(w, req)
 				return
 			}
@@ -91,7 +92,7 @@ func (s *Server) decideAfterCatchUp(next http.Handler) http.Handler {
 			if err := s.CaughtUp(); err != nil {
 				// carry (Task 26 review): the caller gets a generic detail; the gate's error (topics, lag, a broker
 				// address) goes to the log only.
-				slog.WarnContext(r.Context(), "not ready to decide", "error", logSafe(err.Error()), "path", logSafe(r.URL.Path))
+				slog.WarnContext(r.Context(), "not ready to decide", "error", logSafe(errdesc.Text(err)), "path", logSafe(r.URL.Path))
 				writeProblem(w, r, dependencyUnavailable, catchUpDetail)
 				return
 			}

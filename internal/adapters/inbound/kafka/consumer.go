@@ -2,14 +2,17 @@ package kafka
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	ce "github.com/cloudevents/sdk-go/v2/event"
 	kafkago "github.com/segmentio/kafka-go"
 
 	"github.com/IQVO/material-flow-control/internal/adapters/kafka/cloudevents"
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 )
 
 // errBadPayload marks a CloudEvent whose `data` cannot be decoded: a
@@ -92,7 +95,7 @@ func (c *Consumer) Run(ctx context.Context) error {
 	if c.DLQ != nil {
 		loop.maxAttempts = domainMaxHandlerAttempts
 		loop.deadLetter = func(ctx context.Context, msg kafkago.Message, cause error) error {
-			return publishDeadLetter(ctx, c.DLQ, c.Topic+DLQSuffix, msg, cause)
+			return publishDeadLetter(inTraceOf(ctx, cause), c.DLQ, c.Topic+DLQSuffix, msg, cause)
 		}
 	}
 	return loop.run(ctx)
@@ -127,7 +130,7 @@ func (c *Consumer) HandleMessage(ctx context.Context, value []byte) error {
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
-		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "consumer", c.Name, "topic", c.Topic, "error", sanitizeErr(err))
+		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "consumer", c.Name, "topic", c.Topic, "error", cloudevents.ErrNotCloudEvent.Error())
 		return nil
 	}
 	handle, ok := c.Handlers[e.Type()]
@@ -151,7 +154,21 @@ func (c *Consumer) HandleMessage(ctx context.Context, value []byte) error {
 func decodeData[T any](e ce.Event) (T, error) {
 	var v T
 	if err := e.DataAs(&v); err != nil {
-		return v, fmt.Errorf("%w: %w", errBadPayload, err)
+		return v, fmt.Errorf("%w: %s", errBadPayload, decodeReason[T](e.Data()))
 	}
 	return v, nil
+}
+
+// decodeReason says why data does not decode into a T, naming the field and type
+// only. The SDK's own error quotes the whole payload, so it is never wrapped.
+func decodeReason[T any](data []byte) string {
+	var v T
+	var typed *json.UnmarshalTypeError
+	var syntax *json.SyntaxError
+	var parsed *time.ParseError
+	err := json.Unmarshal(data, &v)
+	if errors.As(err, &typed) || errors.As(err, &syntax) || errors.As(err, &parsed) {
+		return errdesc.Text(err)
+	}
+	return "data is not decodable"
 }

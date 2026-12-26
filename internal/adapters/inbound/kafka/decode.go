@@ -61,5 +61,5 @@ func oneOf(name, v string, allowed ...string) error {
 	if slices.Contains(allowed, v) {
 		return nil
 	}
-	return fmt.Errorf("%w: %s %q is not one of %v", errBadPayload, name, v, allowed)
+	return fmt.Errorf("%w: %s is not one of %v", errBadPayload, name, allowed)
 }

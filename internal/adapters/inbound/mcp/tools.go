@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -158,14 +159,17 @@ func addTool[In, Out any](server *mcp.Server, tool *mcp.Tool, handle func(contex
 	level, _ := tool.Meta[authorityMetaKey].(string)
 	name := tool.Name
 	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		markTraced(ctx)
 		ctx, span := otel.Tracer(tracerName).Start(ctx, "mcp.tool "+name, trace.WithAttributes(
 			attribute.String("gen_ai.operation.name", "execute_tool"), attribute.String("gen_ai.tool.name", name),
 			attribute.String("warehouse.authority", level)))
 		defer span.End()
 		out, err := handle(ctx, in)
 		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, err.Error())
+			// The slug only: the detail after it quotes caller-chosen ids.
+			slug, _, _ := strings.Cut(err.Error(), ":")
+			span.RecordError(errors.New(slug))
+			span.SetStatus(codes.Error, slug)
 			var zero Out
 			return nil, zero, err
 		}
