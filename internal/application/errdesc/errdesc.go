@@ -38,7 +38,7 @@ func Text(err error) string {
 	case errors.As(err, &parsed):
 		return "invalid time value"
 	}
-	return oneLine(err.Error())
+	return oneLine(scrub(err.Error(), err))
 }
 
 func oneLine(s string) string {

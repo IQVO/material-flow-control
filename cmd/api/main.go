@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 )
 
 func main() { os.Exit(boot(os.Stdout, os.Getenv)) }
@@ -21,7 +23,7 @@ func main() { os.Exit(boot(os.Stdout, os.Getenv)) }
 func boot(w io.Writer, getenv func(string) string) int {
 	slog.SetDefault(newLoggerTo(w, "info"))
 	if err := runMain(w, getenv); err != nil {
-		slog.Error("material-flow-control exited with error", "error", err)
+		slog.Error("material-flow-control exited with error", "error", errdesc.Text(err))
 		return 1
 	}
 	return 0

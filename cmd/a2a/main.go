@@ -43,6 +43,7 @@ import (
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/postgres"
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/system"
 	"github.com/IQVO/material-flow-control/internal/adapters/outbound/telemetry"
+	"github.com/IQVO/material-flow-control/internal/application/errdesc"
 	"github.com/IQVO/material-flow-control/internal/application/usecases"
 	layoutconfig "github.com/IQVO/material-flow-control/internal/config"
 )
@@ -92,7 +93,7 @@ func main() { os.Exit(boot(os.Stdout, os.Getenv)) }
 func boot(w io.Writer, getenv func(string) string) int {
 	slog.SetDefault(newLogger(w, "info"))
 	if err := run(w, getenv); err != nil {
-		slog.Error("material-flow-control a2a exited with error", "error", err)
+		slog.Error("material-flow-control a2a exited with error", "error", errdesc.Text(err))
 		return 1
 	}
 	return 0
